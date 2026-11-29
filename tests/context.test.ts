@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
-  createConnection,
+  createQualtricsConnection,
   createConnectionContext,
   getDistribution,
 } from '../src/index.js'
@@ -76,7 +76,7 @@ afterEach(() => {
 describe('managed OAuth token', () => {
   it('fetches the token on first use and reuses it', async () => {
     const q = stubQualtrics()
-    const connection = createConnection({ datacenterId: 'ca1', oauth })
+    const connection = createQualtricsConnection({ datacenterId: 'ca1', oauth })
     expect(q.tokenRequests()).toBe(0)
 
     await connection.testConnection()
@@ -91,7 +91,7 @@ describe('managed OAuth token', () => {
 
   it('shares one in-flight token request between concurrent calls', async () => {
     const q = stubQualtrics()
-    const connection = createConnection({ datacenterId: 'ca1', oauth })
+    const connection = createQualtricsConnection({ datacenterId: 'ca1', oauth })
     q.hold()
     const pending = Promise.all([
       connection.testConnection(),
@@ -125,7 +125,7 @@ describe('managed OAuth token', () => {
   it('refreshes a minute before expiry', async () => {
     vi.useFakeTimers()
     const q = stubQualtrics({ expiresIn: 600 })
-    const connection = createConnection({ datacenterId: 'ca1', oauth })
+    const connection = createQualtricsConnection({ datacenterId: 'ca1', oauth })
     await connection.testConnection()
     vi.advanceTimersByTime(539_000)
     await connection.testConnection()
@@ -138,7 +138,7 @@ describe('managed OAuth token', () => {
 
   it('re-fetches once and retries the request on a 401', async () => {
     const q = stubQualtrics()
-    const connection = createConnection({ datacenterId: 'ca1', oauth })
+    const connection = createQualtricsConnection({ datacenterId: 'ca1', oauth })
     await connection.testConnection()
     q.rejectTokens.add('tok-1')
     const res = await connection.testConnection()
@@ -154,7 +154,7 @@ describe('managed OAuth token', () => {
 
   it('reports AUTH when the fresh token is rejected too', async () => {
     const q = stubQualtrics()
-    const connection = createConnection({ datacenterId: 'ca1', oauth })
+    const connection = createQualtricsConnection({ datacenterId: 'ca1', oauth })
     q.rejectTokens.add('tok-1').add('tok-2')
     const res = await connection.testConnection()
     expect(res.success).toBe(false)
@@ -167,7 +167,7 @@ describe('managed OAuth token', () => {
 
   it('a per-call bearerToken bypasses the managed token', async () => {
     const q = stubQualtrics()
-    const connection = createConnection({ datacenterId: 'ca1', oauth })
+    const connection = createQualtricsConnection({ datacenterId: 'ca1', oauth })
     await connection.testConnection({ bearerToken: 'mine' })
     expect(q.tokenRequests()).toBe(0)
     expect(q.calls[0].auth).toBe('Bearer mine')
@@ -175,7 +175,7 @@ describe('managed OAuth token', () => {
 
   it('oauth takes precedence over apiToken', async () => {
     const q = stubQualtrics()
-    const connection = createConnection({
+    const connection = createQualtricsConnection({
       datacenterId: 'ca1',
       apiToken: 'api',
       oauth,
@@ -194,7 +194,7 @@ describe('managed OAuth token', () => {
         )
       )
     )
-    const connection = createConnection({ datacenterId: 'ca1', oauth })
+    const connection = createQualtricsConnection({ datacenterId: 'ca1', oauth })
     const res = await connection.testConnection()
     expect(res.success).toBe(false)
     if (!res.success) {

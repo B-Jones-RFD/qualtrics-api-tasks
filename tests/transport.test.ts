@@ -271,6 +271,46 @@ describe('execute', () => {
     if (res.success) return
     expect(res.code).toBe('TIMEOUT')
   })
+
+  it('fails with NETWORK when fetch cannot connect', async () => {
+    const cause = Object.assign(new Error('connect ECONNREFUSED'), {
+      code: 'ECONNREFUSED',
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('fetch failed', { cause })
+      })
+    )
+    const res = await testConnection(connectionOptions)()
+    expect(res.success).toBe(false)
+    if (res.success) return
+    expect(res.code).toBe('NETWORK')
+    expect(res.error).toBe('Error in testConnection: connect ECONNREFUSED')
+  })
+
+  it('fails with UNKNOWN and sends nothing when no credential is configured', async () => {
+    const fetchMock = stubFetch('{}')
+    const res = await testConnection({ datacenterId: 'ca1' })()
+    expect(res.success).toBe(false)
+    if (res.success) return
+    expect(res.code).toBe('UNKNOWN')
+    expect(res.error).toMatch(
+      /^Error in testConnection: Unable to authorize request/
+    )
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('refuses a route that resolves to another origin', async () => {
+    const fetchMock = stubFetch('{}')
+    const err = await rejectionOf(
+      execute({ connectionOptions, route: '//evil.example/x' })
+    )
+    expect(err.message).toBe(
+      "Refusing to send a request to 'https://evil.example'; expected 'https://ca1.qualtrics.com'"
+    )
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
 })
 
 describe('segment', () => {

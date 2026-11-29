@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { withRetry, isTransientFailure } from '../src/retry.js'
-import { createConnection } from '../src/index.js'
+import { createQualtricsConnection } from '../src/index.js'
 import { failure, success } from '../src/utils/index.js'
 import type { Failure, Result } from '../src/index.js'
 
@@ -23,7 +23,9 @@ describe('isTransientFailure', () => {
     expect(isTransientFailure(failure('x', 'NETWORK'))).toBe(true)
     expect(isTransientFailure(failure('x', 'TIMEOUT'))).toBe(true)
     expect(isTransientFailure(http(429))).toBe(true)
+    expect(isTransientFailure(http(502))).toBe(true)
     expect(isTransientFailure(http(503))).toBe(true)
+    expect(isTransientFailure(http(504))).toBe(true)
     expect(isTransientFailure(http(500))).toBe(false)
     expect(isTransientFailure(http(404))).toBe(false)
     expect(isTransientFailure(failure('x', 'AUTH'))).toBe(false)
@@ -98,6 +100,59 @@ describe('withRetry', () => {
     expect(tooLong).toHaveBeenCalledTimes(1)
   })
 
+  it('backs off exponentially with full jitter, capped at maxDelayMs', async () => {
+    vi.useFakeTimers()
+    const random = vi.spyOn(Math, 'random').mockReturnValue(1) // full backoff
+    const attempt = vi.fn().mockResolvedValue(http(503))
+    const pending = withRetry(
+      { retries: 3, baseDelayMs: 100, maxDelayMs: 250 },
+      undefined,
+      attempt
+    )
+    await vi.advanceTimersByTimeAsync(0)
+    expect(attempt).toHaveBeenCalledTimes(1)
+
+    // 100 ms before attempt 2
+    await vi.advanceTimersByTimeAsync(99)
+    expect(attempt).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(attempt).toHaveBeenCalledTimes(2)
+
+    // 200 ms before attempt 3
+    await vi.advanceTimersByTimeAsync(199)
+    expect(attempt).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(attempt).toHaveBeenCalledTimes(3)
+
+    // 250 ms (capped, not 400) before attempt 4
+    await vi.advanceTimersByTimeAsync(249)
+    expect(attempt).toHaveBeenCalledTimes(3)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(attempt).toHaveBeenCalledTimes(4)
+
+    await expect(pending).resolves.toStrictEqual(http(503))
+    expect(random).toHaveBeenCalledTimes(3)
+  })
+
+  it('scales the wait by Math.random (full jitter)', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(Math, 'random').mockReturnValue(0.5)
+    const attempt = vi
+      .fn<() => Promise<Result<string>>>()
+      .mockResolvedValueOnce(http(503))
+      .mockResolvedValueOnce(success('ok'))
+    const pending = withRetry(
+      { retries: 1, baseDelayMs: 400, maxDelayMs: 1000 },
+      undefined,
+      attempt
+    )
+    await vi.advanceTimersByTimeAsync(199)
+    expect(attempt).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    await expect(pending).resolves.toStrictEqual(success('ok'))
+    expect(attempt).toHaveBeenCalledTimes(2)
+  })
+
   it('stops on ABORTED and when the signal aborts during the wait', async () => {
     const aborted = vi.fn().mockResolvedValue(failure('x', 'ABORTED'))
     await withRetry({ retries: 3, baseDelayMs: 0 }, undefined, aborted)
@@ -146,7 +201,7 @@ describe('connection retry', () => {
         return new Response('down', { status: 503 })
       })
     )
-    const connection = createConnection({
+    const connection = createQualtricsConnection({
       datacenterId: 'ca1',
       apiToken: 'api',
       retry: { retries: 2, baseDelayMs: 0 },
@@ -166,7 +221,7 @@ describe('connection retry', () => {
   it('resolves with the failure when retryOn throws', async () => {
     const fetchMock = vi.fn(async () => new Response('down', { status: 503 }))
     vi.stubGlobal('fetch', fetchMock)
-    const connection = createConnection({
+    const connection = createQualtricsConnection({
       datacenterId: 'ca1',
       apiToken: 'api',
       retry: {

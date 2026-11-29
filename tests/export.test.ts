@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { createConnection } from '../src/index.js'
+import { createQualtricsConnection } from '../src/index.js'
 import { makeZip } from './test-utils.js'
 
 /** Fake export pipeline: start → progress (N polls) → zipped CSV file. */
@@ -80,7 +80,10 @@ afterEach(() => {
 describe('exportResponses', () => {
   it('runs the three steps and returns the decoded CSV', async () => {
     const { seen } = stubExport()
-    const connection = createConnection({ datacenterId: 'ca1', apiToken: 'a' })
+    const connection = createQualtricsConnection({
+      datacenterId: 'ca1',
+      apiToken: 'a',
+    })
     const res = await connection.exportResponses(options)
     expect(res).toStrictEqual({ success: true, data: 'a,b\n1,2\n' })
     expect(seen).toStrictEqual([
@@ -93,7 +96,10 @@ describe('exportResponses', () => {
   it('polls once a second until complete', async () => {
     vi.useFakeTimers()
     const { seen } = stubExport({ polls: 3 })
-    const connection = createConnection({ datacenterId: 'ca1', apiToken: 'a' })
+    const connection = createQualtricsConnection({
+      datacenterId: 'ca1',
+      apiToken: 'a',
+    })
     const pending = connection.exportResponses(options)
     await vi.advanceTimersByTimeAsync(2000)
     const res = await pending
@@ -104,7 +110,10 @@ describe('exportResponses', () => {
   it('waits for status complete even when percentComplete reaches 100 early', async () => {
     vi.useFakeTimers()
     const { seen } = stubExport({ polls: 3, earlyHundred: true })
-    const connection = createConnection({ datacenterId: 'ca1', apiToken: 'a' })
+    const connection = createQualtricsConnection({
+      datacenterId: 'ca1',
+      apiToken: 'a',
+    })
     const pending = connection.exportResponses(options)
     await vi.advanceTimersByTimeAsync(2000)
     const res = await pending
@@ -122,7 +131,10 @@ describe('exportResponses', () => {
         context: { invalidField: 'QID1' },
       },
     })
-    const connection = createConnection({ datacenterId: 'ca1', apiToken: 'a' })
+    const connection = createQualtricsConnection({
+      datacenterId: 'ca1',
+      apiToken: 'a',
+    })
     const res = await connection.exportResponses(options)
     expect(res.success).toBe(false)
     if (!res.success) {
@@ -140,7 +152,10 @@ describe('exportResponses', () => {
 
   it('returns an uncompressed JSON export as its text, not a parsed object', async () => {
     stubExport({ jsonFile: true })
-    const connection = createConnection({ datacenterId: 'ca1', apiToken: 'a' })
+    const connection = createQualtricsConnection({
+      datacenterId: 'ca1',
+      apiToken: 'a',
+    })
     const res = await connection.exportResponses({
       ...options,
       format: 'json',
@@ -159,7 +174,10 @@ describe('exportResponses', () => {
 
   it('sends only the export body (no poll options) and omits absent dates', async () => {
     const { bodies } = stubExport()
-    const connection = createConnection({ datacenterId: 'ca1', apiToken: 'a' })
+    const connection = createQualtricsConnection({
+      datacenterId: 'ca1',
+      apiToken: 'a',
+    })
     const res = await connection.exportResponses({
       surveyId: 'SV_1',
       format: 'ndjson',
@@ -178,7 +196,10 @@ describe('exportResponses', () => {
   it('honours per-call poll options and reports POLL_EXHAUSTED with them', async () => {
     vi.useFakeTimers()
     const { seen } = stubExport({ polls: 10 })
-    const connection = createConnection({ datacenterId: 'ca1', apiToken: 'a' })
+    const connection = createQualtricsConnection({
+      datacenterId: 'ca1',
+      apiToken: 'a',
+    })
     const pending = connection.exportResponses({
       ...options,
       poll: { intervalMs: 100, maxAttempts: 3 },
@@ -195,7 +216,10 @@ describe('exportResponses', () => {
 
   it('exportResponsesWithProgress returns the data with the final progress record', async () => {
     stubExport({ continuationToken: 'tok-1' })
-    const connection = createConnection({ datacenterId: 'ca1', apiToken: 'a' })
+    const connection = createQualtricsConnection({
+      datacenterId: 'ca1',
+      apiToken: 'a',
+    })
     const res = await connection.exportResponsesWithProgress({
       ...options,
       allowContinuation: true,
@@ -216,7 +240,10 @@ describe('exportResponses', () => {
 
   it('exportResponsesWithProgress names itself in failures', async () => {
     stubExport({ status: 'failed' })
-    const connection = createConnection({ datacenterId: 'ca1', apiToken: 'a' })
+    const connection = createQualtricsConnection({
+      datacenterId: 'ca1',
+      apiToken: 'a',
+    })
     const res = await connection.exportResponsesWithProgress(options)
     expect(res.success).toBe(false)
     if (!res.success)
@@ -225,7 +252,10 @@ describe('exportResponses', () => {
 
   it('fails fast when Qualtrics reports the export failed', async () => {
     const { seen } = stubExport({ status: 'failed' })
-    const connection = createConnection({ datacenterId: 'ca1', apiToken: 'a' })
+    const connection = createQualtricsConnection({
+      datacenterId: 'ca1',
+      apiToken: 'a',
+    })
     const res = await connection.exportResponses(options)
     expect(res.success).toBe(false)
     if (!res.success) {
@@ -245,7 +275,10 @@ describe('exportResponses', () => {
         )
       )
     )
-    const connection = createConnection({ datacenterId: 'ca1', apiToken: 'a' })
+    const connection = createQualtricsConnection({
+      datacenterId: 'ca1',
+      apiToken: 'a',
+    })
     const res = await connection.exportResponses(options)
     expect(res.success).toBe(false)
     if (!res.success) {

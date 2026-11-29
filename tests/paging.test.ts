@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { createConnection } from '../src/index.js'
+import { createQualtricsConnection } from '../src/index.js'
 
 const base = 'https://ca1.qualtrics.com/API/v3/distributions'
 
@@ -23,6 +23,28 @@ function stubPages(options: { failOn?: number } = {}) {
   return requested
 }
 
+/** Two pages of library messages; `nextPage` carries an offset. */
+function stubLibraryPages() {
+  const requested: string[] = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: URL) => {
+      requested.push(url.pathname + url.search)
+      const offset = Number(url.searchParams.get('offset') ?? '0')
+      return Response.json({
+        result: {
+          elements: [{ id: `m${offset}`, description: '', category: 'x' }],
+          nextPage:
+            offset === 0
+              ? 'https://ca1.qualtrics.com/API/v3/libraries/L1/messages?offset=1'
+              : null,
+        },
+      })
+    })
+  )
+  return requested
+}
+
 const listOptions = {
   surveyId: 's1',
   sendStartDate: new Date('2026-01-01'),
@@ -34,7 +56,10 @@ afterEach(() => vi.unstubAllGlobals())
 describe('paging', () => {
   it('listAllDistributions collects every page', async () => {
     const requested = stubPages()
-    const connection = createConnection({ datacenterId: 'ca1', apiToken: 'a' })
+    const connection = createQualtricsConnection({
+      datacenterId: 'ca1',
+      apiToken: 'a',
+    })
     const res = await connection.listAllDistributions(listOptions)
     expect(res).toStrictEqual({
       success: true,
@@ -46,7 +71,10 @@ describe('paging', () => {
 
   it('honours maxPages', async () => {
     const requested = stubPages()
-    const connection = createConnection({ datacenterId: 'ca1', apiToken: 'a' })
+    const connection = createQualtricsConnection({
+      datacenterId: 'ca1',
+      apiToken: 'a',
+    })
     const res = await connection.listAllDistributions({
       ...listOptions,
       maxPages: 2,
@@ -57,7 +85,10 @@ describe('paging', () => {
 
   it('a failed page fails the whole listAll call with the page number', async () => {
     stubPages({ failOn: 2 })
-    const connection = createConnection({ datacenterId: 'ca1', apiToken: 'a' })
+    const connection = createQualtricsConnection({
+      datacenterId: 'ca1',
+      apiToken: 'a',
+    })
     const res = await connection.listAllDistributions(listOptions)
     expect(res.success).toBe(false)
     if (!res.success) {
@@ -69,7 +100,10 @@ describe('paging', () => {
 
   it('iterateDistributions yields pages and ends after a failure', async () => {
     stubPages({ failOn: 3 })
-    const connection = createConnection({ datacenterId: 'ca1', apiToken: 'a' })
+    const connection = createQualtricsConnection({
+      datacenterId: 'ca1',
+      apiToken: 'a',
+    })
     const seen: boolean[] = []
     for await (const page of connection.iterateDistributions(listOptions)) {
       seen.push(page.success)
@@ -77,30 +111,81 @@ describe('paging', () => {
     expect(seen).toStrictEqual([true, true, false])
   })
 
+  it('iterateDistributions stops at maxPages', async () => {
+    const requested = stubPages()
+    const connection = createQualtricsConnection({
+      datacenterId: 'ca1',
+      apiToken: 'a',
+    })
+    const ids: string[] = []
+    for await (const page of connection.iterateDistributions({
+      ...listOptions,
+      maxPages: 2,
+    })) {
+      expect(page.success).toBe(true)
+      if (page.success) ids.push(...page.data.elements.map((d) => d.id))
+    }
+    expect(ids).toStrictEqual(['d0', 'd1'])
+    expect(requested).toHaveLength(2)
+  })
+
+  it('maxPages: 0 yields nothing and makes no request', async () => {
+    const requested = stubPages()
+    const connection = createQualtricsConnection({
+      datacenterId: 'ca1',
+      apiToken: 'a',
+    })
+    const pages: unknown[] = []
+    for await (const page of connection.iterateDistributions({
+      ...listOptions,
+      maxPages: 0,
+    })) {
+      pages.push(page)
+    }
+    expect(pages).toStrictEqual([])
+    expect(requested).toHaveLength(0)
+  })
+
   it('getNextDistributionsPage refuses links to another host', async () => {
     const requested = stubPages()
-    const connection = createConnection({ datacenterId: 'ca1', apiToken: 'a' })
+    const connection = createQualtricsConnection({
+      datacenterId: 'ca1',
+      apiToken: 'a',
+    })
     const res = await connection.getNextDistributionsPage({
       nextPage: 'https://evil.example.com/API/v3/distributions?skipToken=1',
     })
     expect(res.success).toBe(false)
-    if (!res.success) expect(res.error).toMatch(/refusing to follow nextPage/)
+    if (!res.success) {
+      expect(res.code).toBe('UNKNOWN')
+      expect(res.error).toMatch(/refusing to follow nextPage/)
+    }
     expect(requested).toHaveLength(0)
 
     const bad = await connection.getNextDistributionsPage({ nextPage: 'nope' })
     expect(bad.success).toBe(false)
+    if (!bad.success) {
+      expect(bad.code).toBe('UNKNOWN')
+      expect(bad.error).toMatch(/nextPage is not a URL/)
+    }
+    expect(requested).toHaveLength(0)
   })
 
   it('getNextDistributionsPage refuses a protocol-relative path that would leave the host', async () => {
     const requested = stubPages()
-    const connection = createConnection({ datacenterId: 'ca1', apiToken: 'a' })
+    const connection = createQualtricsConnection({
+      datacenterId: 'ca1',
+      apiToken: 'a',
+    })
     const res = await connection.getNextDistributionsPage({
       nextPage:
         'https://ca1.qualtrics.com//evil.example/API/v3/distributions?skipToken=x',
     })
     expect(res.success).toBe(false)
-    if (!res.success)
+    if (!res.success) {
+      expect(res.code).toBe('UNKNOWN')
       expect(res.error).toMatch(/^Error in getNextDistributionsPage:/)
+    }
     expect(requested).toHaveLength(0)
   })
 
@@ -115,30 +200,62 @@ describe('paging', () => {
       })
     )
     vi.stubGlobal('fetch', fetchMock)
-    const connection = createConnection({ datacenterId: 'ca1', apiToken: 'a' })
+    const connection = createQualtricsConnection({
+      datacenterId: 'ca1',
+      apiToken: 'a',
+    })
     const res = await connection.listAllDistributions(listOptions)
     expect(res.success).toBe(false)
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('listAllLibraryMessages follows nextPage too', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: URL) => {
-        const offset = Number(url.searchParams.get('offset') ?? '0')
-        return Response.json({
-          result: {
-            elements: [{ id: `m${offset}`, description: '', category: 'x' }],
-            nextPage:
-              offset === 0
-                ? 'https://ca1.qualtrics.com/API/v3/libraries/L1/messages?offset=1'
-                : null,
-          },
-        })
-      })
-    )
-    const connection = createConnection({ datacenterId: 'ca1', apiToken: 'a' })
+    stubLibraryPages()
+    const connection = createQualtricsConnection({
+      datacenterId: 'ca1',
+      apiToken: 'a',
+    })
     const res = await connection.listAllLibraryMessages({ libraryId: 'L1' })
     expect(res.success && res.data.map((m) => m.id)).toStrictEqual(['m0', 'm1'])
+  })
+
+  it('iterateLibraryMessages yields both pages', async () => {
+    const requested = stubLibraryPages()
+    const connection = createQualtricsConnection({
+      datacenterId: 'ca1',
+      apiToken: 'a',
+    })
+    const ids: string[] = []
+    for await (const page of connection.iterateLibraryMessages({
+      libraryId: 'L1',
+    })) {
+      expect(page.success).toBe(true)
+      if (page.success) ids.push(...page.data.elements.map((m) => m.id))
+    }
+    expect(ids).toStrictEqual(['m0', 'm1'])
+    expect(requested).toStrictEqual([
+      '/API/v3/libraries/L1/messages',
+      '/API/v3/libraries/L1/messages?offset=1',
+    ])
+  })
+
+  it('getNextLibraryMessagesPage refuses links to another host', async () => {
+    const requested = stubLibraryPages()
+    const connection = createQualtricsConnection({
+      datacenterId: 'ca1',
+      apiToken: 'a',
+    })
+    const res = await connection.getNextLibraryMessagesPage({
+      nextPage:
+        'https://evil.example.com/API/v3/libraries/L1/messages?offset=1',
+    })
+    expect(res.success).toBe(false)
+    if (!res.success) {
+      expect(res.code).toBe('UNKNOWN')
+      expect(res.error).toMatch(
+        /^Error in getNextLibraryMessagesPage: refusing to follow nextPage/
+      )
+    }
+    expect(requested).toHaveLength(0)
   })
 })
