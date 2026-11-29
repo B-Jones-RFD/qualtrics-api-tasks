@@ -577,7 +577,10 @@ export type DistributionOptions = RequestOptions & {
   distributionMessageText?: string
   /** Library message to send as the reminder. */
   reminderMessageId: string
-  /** Currently has no effect: the reminder always uses `reminderMessageId`. */
+  /**
+   * @deprecated Has no effect: a Qualtrics reminder sends a library message
+   * (`libraryId` + `reminderMessageId`), not message text. Will be removed in 5.0.
+   */
   reminderMessageText?: string
   /** Transaction batch to distribute to, `'BT_…'`. */
   transactionBatchId?: string

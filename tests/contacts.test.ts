@@ -389,6 +389,25 @@ describe('distributeSurveys', () => {
       'POST /API/v3/distributions',
     ])
   })
+
+  it('sends the reminder as a library message and ignores reminderMessageText', async () => {
+    const { seen, bodies } = stubImport()
+    const connection = createQualtricsConnection({
+      datacenterId: 'ca1',
+      apiToken: 'a',
+    })
+    const res = await connection.distributeSurveys({
+      ...distributeOptions,
+      reminderMessageText: 'Please take the survey',
+    })
+    expect(res.success).toBe(true)
+    expect(seen.at(-1)).toBe('POST /API/v3/distributions/EMD_1/reminders')
+    const reminder = bodies.at(-1) as { message: unknown }
+    expect(reminder.message).toStrictEqual({
+      libraryId: 'UR_1',
+      messageId: 'MS_2',
+    })
+  })
 })
 
 describe('testConnection', () => {
