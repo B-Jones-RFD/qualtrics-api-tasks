@@ -105,6 +105,23 @@ describe('managed OAuth token', () => {
     expect(q.tokenRequests()).toBe(1)
   })
 
+  it("one caller's abort does not fail another caller's shared token request", async () => {
+    const q = stubQualtrics()
+    const context = createConnectionContext({ datacenterId: 'ca1', oauth })
+    const controller = new AbortController()
+    q.hold()
+    const first = context.tokens.get({ signal: controller.signal })
+    const second = context.tokens.get()
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    controller.abort()
+    const aborted = await first
+    expect(aborted.success).toBe(false)
+    if (!aborted.success) expect(aborted.code).toBe('ABORTED')
+    q.release()
+    expect(await second).toStrictEqual({ success: true, data: 'tok-1' })
+    expect(q.tokenRequests()).toBe(1)
+  })
+
   it('refreshes a minute before expiry', async () => {
     vi.useFakeTimers()
     const q = stubQualtrics({ expiresIn: 600 })

@@ -90,7 +90,7 @@ const res = await connection.getDistribution({ distributionId, surveyId })
 if (res.success) {
   res.data.stats.sent // Distribution
 } else {
-  res.code // 'HTTP' | 'AUTH' | 'TIMEOUT' | 'ABORTED' | 'NETWORK' | 'PARSE' | 'UNKNOWN'
+  res.code // 'HTTP' | 'AUTH' | 'TIMEOUT' | 'ABORTED' | 'NETWORK' | 'PARSE' | 'JOB_FAILED' | 'POLL_EXHAUSTED' | 'UNKNOWN'
   res.error // "Error in getDistribution: HTTP 404: ..."
 }
 ```
@@ -116,6 +116,8 @@ type FailureCode =
   | 'ABORTED' // cancelled through `signal`
   | 'NETWORK' // DNS, connection or TLS failure
   | 'PARSE' // 2xx but the body was not in the expected shape
+  | 'JOB_FAILED' // a contact import or response export reported a failed status
+  | 'POLL_EXHAUSTED' // the job had not finished after `poll.maxAttempts` checks
   | 'UNKNOWN'
 ```
 
@@ -250,7 +252,7 @@ if (first.success && first.data.nextPage) {
 
 ### Response exports
 
-`exportResponses` runs the whole [export workflow](https://api.qualtrics.com/u9e5lh4172v0v-survey-response-export-guide) — start, poll once a second for up to five minutes, download — and returns the decoded contents: a string for `csv`/`tsv`/`json`/`ndjson`/`xml`, a `Buffer` for `spss`. If Qualtrics reports the export failed the result is an `HTTP` failure; if it does not finish in time, `TIMEOUT`.
+`exportResponses` runs the whole [export workflow](https://api.qualtrics.com/u9e5lh4172v0v-survey-response-export-guide) — start, poll once a second for up to five minutes, download — and returns the decoded contents: a string for `csv`/`tsv`/`json`/`ndjson`/`xml`, a `Buffer` for `spss`. If Qualtrics reports the export failed the result is a `JOB_FAILED` failure; if it does not finish within `poll.maxAttempts` checks, `POLL_EXHAUSTED`.
 
 `exportResponsesWithProgress` runs the same workflow and resolves to `{ data, progress }`, where `progress` is the final progress record. Use it for incremental exports: start with `allowContinuation: true`, keep `progress.continuationToken`, and pass it as `continuationToken` next time to receive only the responses recorded (or, with `sortByLastModifiedDate`, modified) since.
 
@@ -554,7 +556,7 @@ Implements [Survey Response File Export](https://api.qualtrics.com/u9e5lh4172v0v
 2. Polls [Get Response Export Progress](#getresponseexportprogressoptions) once a second (up to five minutes) until `status` is `complete`
 3. [Get Response Export File](#getresponseexportfileoptions)
 
-If Qualtrics reports the export `failed`, the result is an `HTTP` failure whose `details` carry the job's error code and message (e.g. `EXPORTS_109`). Note that Qualtrics rejects `useLabels`, `breakoutSets`, `timeZone`, `newlineReplacement`, `formatDecimalAsComma`, `includeDisplayOrder`, `seenUnansweredRecode` and `multiselectSeenUnansweredRecode` for the `json` and `ndjson` formats.
+If Qualtrics reports the export `failed`, the result is a `JOB_FAILED` failure whose `details` carry the job's error code and message (e.g. `EXPORTS_109`). Note that Qualtrics rejects `useLabels`, `breakoutSets`, `timeZone`, `newlineReplacement`, `formatDecimalAsComma`, `includeDisplayOrder`, `seenUnansweredRecode` and `multiselectSeenUnansweredRecode` for the `json` and `ndjson` formats.
 
 `options`
 
@@ -708,6 +710,11 @@ Exported for callers who compose their own workflows; everything else in `src` i
 | `decodeResponseExport(file, format)`     | Unzips and decodes a downloaded export ([Response exports](#response-exports)).                                 |
 | `readZip(buffer)`                        | Minimal zip reader (`Result<ZipEntry[]>`) used by `decodeResponseExport`.                                       |
 | `QualtricsApiError`, `ManagedTokenError` | Error classes thrown inside the transport; exposed so `details` shapes can be reused. Actions never throw them. |
+
+## Migrating to 4.0
+
+- **Failed jobs and exhausted polling have their own codes.** `importContacts`, `exportResponses`, `exportResponsesWithProgress` and `distributeSurveys` (through its import step) return `JOB_FAILED` where they returned `HTTP` for a failed job, and `POLL_EXHAUSTED` where they returned `TIMEOUT` for running out of `poll.maxAttempts`. A `switch` over `FailureCode` needs the two new cases.
+- **`createConnection` is now `createQualtricsConnection`.** The old name still works and is deprecated; it will be removed in 5.0.
 
 ## Migrating to 3.0
 

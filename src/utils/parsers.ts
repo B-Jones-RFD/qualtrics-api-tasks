@@ -2,6 +2,7 @@ import type {
   BearerTokenResponse,
   ContactsImportStatusResponse,
   Distribution,
+  Failure,
   FileProgressResponse,
   LibraryMessage,
   PagedResponse,
@@ -24,24 +25,43 @@ function resultOf(response: unknown): Rec | undefined {
   return isRecord(response.result) ? response.result : undefined
 }
 
-function hasAll(record: Rec, keys: string[]): boolean {
-  return keys.every((key) => key in record)
+type FieldType = 'string' | 'number' | 'object' | 'array'
+
+/** Fails naming the first field that is missing or has the wrong type. */
+function checkFields(
+  record: Rec,
+  what: string,
+  fields: Record<string, FieldType>
+): Failure | undefined {
+  for (const [key, type] of Object.entries(fields)) {
+    const value = record[key]
+    const ok =
+      type === 'object'
+        ? isRecord(value)
+        : type === 'array'
+          ? Array.isArray(value)
+          : typeof value === type
+    if (!ok)
+      return failure(
+        `${what}: ${key} must be a ${type} (got ${value === null ? 'null' : typeof value})`
+      )
+  }
+  return undefined
 }
 
 /**
  * Generic envelope parser: fails with `Unable to parse <what>` when the
- * envelope is missing and `<what> invalid format` when `keys` are absent.
+ * envelope is missing, and names the first field in `fields` that is missing
+ * or has the wrong type.
  */
 function parseEnvelope<T>(
   response: unknown,
   what: string,
-  keys: string[]
+  fields: Record<string, FieldType>
 ): Result<T> {
   const result = resultOf(response)
   if (!result) return failure(`Unable to parse ${what}`)
-  return hasAll(result, keys)
-    ? success(result as T)
-    : failure(`${what} invalid format`)
+  return checkFields(result, what, fields) ?? success(result as T)
 }
 
 export function safeParseOAuthToken(
@@ -66,11 +86,11 @@ export function safeParseWhoAmI(response: unknown): Result<WhoAmI> {
 export function safeParseStartFileExportResponse(
   response: unknown
 ): Result<StartResponseExportResponse> {
-  return parseEnvelope(response, 'Start Export Response', [
-    'progressId',
-    'percentComplete',
-    'status',
-  ])
+  return parseEnvelope(response, 'Start Export Response', {
+    progressId: 'string',
+    percentComplete: 'number',
+    status: 'string',
+  })
 }
 
 export function safeParseFileProgressResponse(
@@ -78,7 +98,10 @@ export function safeParseFileProgressResponse(
 ): Result<FileProgressResponse> {
   const parsed = parseEnvelope<
     Omit<FileProgressResponse, 'fileId'> & { fileId?: unknown }
-  >(response, 'File Progress Response', ['percentComplete', 'status'])
+  >(response, 'File Progress Response', {
+    percentComplete: 'number',
+    status: 'string',
+  })
   if (!parsed.success) return parsed
   const { fileId, ...rest } = parsed.data
   return success({
@@ -100,23 +123,23 @@ export function safeParseCreateMailingListResponse(
 export function safeParseStartContactsImportResponse(
   response: unknown
 ): Result<StartContactsImportResponse> {
-  return parseEnvelope(response, 'Start Contacts Import Response', [
-    'id',
-    'contacts',
-    'tracking',
-    'status',
-  ])
+  return parseEnvelope(response, 'Start Contacts Import Response', {
+    id: 'string',
+    status: 'string',
+    contacts: 'array',
+    tracking: 'object',
+  })
 }
 
 export function safeParseContactsImportStatus(
   response: unknown
 ): Result<ContactsImportStatusResponse> {
-  return parseEnvelope(response, 'Contacts Import Status Response', [
-    'percentComplete',
-    'contacts',
-    'transactions',
-    'status',
-  ])
+  return parseEnvelope(response, 'Contacts Import Status Response', {
+    percentComplete: 'number',
+    status: 'string',
+    contacts: 'object',
+    transactions: 'object',
+  })
 }
 
 export function safeParseCreateDistributionResponse(
@@ -160,11 +183,10 @@ export function safeParseListLibraryMessages(
 export function safeParseGetDistribution(
   response: unknown
 ): Result<Distribution> {
-  const result = resultOf(response)
-  if (!result) return failure('Unable to parse Get Distribution response')
-  return hasAll(result, ['id', 'stats'])
-    ? success(result as unknown as Distribution)
-    : failure('Properties missing in Get Distribution response')
+  return parseEnvelope(response, 'Get Distribution response', {
+    id: 'string',
+    stats: 'object',
+  })
 }
 
 export function safeParseListDistributions(

@@ -3,51 +3,75 @@ import * as methods from './methods/index.js'
 import { createConnectionContext } from './context.js'
 
 /**
- * Checks the shape of connection options and throws a `TypeError` describing
- * the first problem found, so a misconfiguration surfaces at construction
- * rather than as an opaque network error on the first request.
+ * Describes a rejected value for an error message. Strings are quoted,
+ * numbers are reported as themselves and anything else by its type. Secrets
+ * give their type only, so a credential is never echoed.
+ */
+function got(value: unknown, secret = false): string {
+  if (!secret && typeof value === 'number') return String(value)
+  if (secret || typeof value !== 'string')
+    return value === null ? 'null' : typeof value
+  return `'${value}'`
+}
+
+/**
+ * Checks the shape of connection options and throws a `TypeError` naming the
+ * first bad option and the value it got, so a misconfiguration surfaces at
+ * construction rather than as an opaque network error on the first request.
  */
 export function validateConnectionOptions(options: ConnectionOptions): void {
   const { datacenterId, apiToken, oauth, timeout, retry } = options
   if (typeof datacenterId !== 'string' || datacenterId.length === 0)
     throw new TypeError(
-      'ConnectionOptions.datacenterId must be a non-empty string'
+      `ConnectionOptions.datacenterId must be a non-empty string (got ${got(datacenterId)})`
     )
   if (!/^[a-z0-9-]+$/i.test(datacenterId))
     throw new TypeError(
-      `ConnectionOptions.datacenterId must be a datacenter id such as 'ca1' (got '${datacenterId}')`
+      `ConnectionOptions.datacenterId must be a datacenter id such as 'ca1' (got ${got(datacenterId)})`
     )
   if (apiToken !== undefined && typeof apiToken !== 'string')
-    throw new TypeError('ConnectionOptions.apiToken must be a string')
+    throw new TypeError(
+      `ConnectionOptions.apiToken must be a string (got ${got(apiToken, true)})`
+    )
   if (oauth !== undefined) {
     if (typeof oauth !== 'object' || oauth === null)
-      throw new TypeError('ConnectionOptions.oauth must be an object')
+      throw new TypeError(
+        `ConnectionOptions.oauth must be an object (got ${got(oauth)})`
+      )
     for (const key of ['clientId', 'clientSecret', 'scope'] as const) {
-      if (typeof oauth[key] !== 'string' || oauth[key].length === 0)
+      const value = oauth[key]
+      if (typeof value !== 'string' || value.length === 0)
         throw new TypeError(
-          `ConnectionOptions.oauth.${key} must be a non-empty string`
+          `ConnectionOptions.oauth.${key} must be a non-empty string (got ${got(value, key !== 'scope')})`
         )
     }
   }
   if (retry !== undefined) {
     if (typeof retry !== 'object' || retry === null)
-      throw new TypeError('ConnectionOptions.retry must be an object')
+      throw new TypeError(
+        `ConnectionOptions.retry must be an object (got ${got(retry)})`
+      )
     for (const key of ['retries', 'baseDelayMs', 'maxDelayMs'] as const) {
       const value = retry[key]
-      if (value !== undefined && (typeof value !== 'number' || value < 0))
+      if (
+        value !== undefined &&
+        (typeof value !== 'number' || !Number.isFinite(value) || value < 0)
+      )
         throw new TypeError(
-          `ConnectionOptions.retry.${key} must be a non-negative number`
+          `ConnectionOptions.retry.${key} must be a finite non-negative number (got ${got(value)})`
         )
     }
     if (retry.retryOn !== undefined && typeof retry.retryOn !== 'function')
-      throw new TypeError('ConnectionOptions.retry.retryOn must be a function')
+      throw new TypeError(
+        `ConnectionOptions.retry.retryOn must be a function (got ${got(retry.retryOn)})`
+      )
   }
   if (
     timeout !== undefined &&
     (typeof timeout !== 'number' || !Number.isFinite(timeout) || timeout <= 0)
   )
     throw new TypeError(
-      'ConnectionOptions.timeout must be a positive number of milliseconds'
+      `ConnectionOptions.timeout must be a positive number of milliseconds (got ${got(timeout)})`
     )
 }
 
@@ -61,7 +85,7 @@ export function validateConnectionOptions(options: ConnectionOptions): void {
  *
  * @throws {TypeError} When `options` are malformed.
  */
-export const createConnection: ConnectionFactory = (options) => {
+export const createQualtricsConnection: ConnectionFactory = (options) => {
   validateConnectionOptions(options)
   const context = createConnectionContext(options)
   return {
@@ -102,3 +126,10 @@ export const createConnection: ConnectionFactory = (options) => {
     testConnection: methods.testConnection(options, context),
   }
 }
+
+/**
+ * Binds every action to one Qualtrics datacenter.
+ *
+ * @deprecated Use {@link createQualtricsConnection}. `createConnection` will be removed in 5.0.
+ */
+export const createConnection: ConnectionFactory = createQualtricsConnection

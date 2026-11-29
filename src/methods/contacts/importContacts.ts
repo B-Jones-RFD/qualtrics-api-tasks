@@ -57,7 +57,7 @@ export const importContacts: ActionFactory<
       if (isFailedStatus(status.status))
         return failure(
           `Error in importContacts: import failed with status '${status.status}'`,
-          'HTTP'
+          'JOB_FAILED'
         )
       if (status.percentComplete !== 100)
         return failure(
@@ -66,7 +66,7 @@ export const importContacts: ActionFactory<
           } seconds (status '${status.status}', ${
             status.percentComplete
           }% complete)`,
-          'TIMEOUT'
+          'POLL_EXHAUSTED'
         )
 
       return {

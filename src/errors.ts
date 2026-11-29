@@ -45,6 +45,11 @@ export class ManagedTokenError extends Error {
   }
 }
 
+/** Thrown by the transport when a 2xx body cannot be decoded. Internal. */
+export class ResponseParseError extends Error {
+  readonly name = 'ResponseParseError'
+}
+
 /**
  * Parses a `Retry-After` header: either delay-seconds or an HTTP date.
  * Returns milliseconds (never negative), or `undefined` when absent/invalid.
@@ -104,6 +109,7 @@ function classify(error: unknown): FailureCode {
   if (error instanceof QualtricsApiError) {
     return error.status === 401 || error.status === 403 ? 'AUTH' : 'HTTP'
   }
+  if (error instanceof ResponseParseError) return 'PARSE'
   if (typeof error !== 'object' || error === null) return 'UNKNOWN'
   const { name, code, cause } = error as {
     name?: unknown

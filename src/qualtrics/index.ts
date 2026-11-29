@@ -3,7 +3,11 @@ import type {
   ConnectionOptions,
   RequestOptions,
 } from '../types.js'
-import { ManagedTokenError, QualtricsApiError } from '../errors.js'
+import {
+  ManagedTokenError,
+  QualtricsApiError,
+  ResponseParseError,
+} from '../errors.js'
 
 const DEFAULT_TIMEOUT_MS = 30 * 1000
 
@@ -79,7 +83,14 @@ async function decodeBody(response: Response): Promise<unknown> {
     .toLowerCase()
 
   if (contentType === 'application/json' || contentType.endsWith('+json')) {
-    return response.json()
+    const text = await response.text()
+    try {
+      return JSON.parse(text)
+    } catch (error) {
+      throw new ResponseParseError(
+        `Response body is not valid JSON: ${error instanceof Error ? error.message : String(error)}`
+      )
+    }
   }
   if (
     contentType.startsWith('text/') ||
@@ -98,11 +109,16 @@ function timeoutError(ms: number): Error {
   return error
 }
 
+/** An error classify() reads as ABORTED (or TIMEOUT for a TimeoutError reason), keeping the caller's reason as `cause`. */
 function abortError(reason: unknown): Error {
-  if (reason instanceof Error) return reason
-  const error = new Error(
-    typeof reason === 'string' ? reason : 'Request was aborted'
-  )
+  if (reason instanceof Error && reason.name === 'TimeoutError') return reason
+  const message =
+    reason instanceof Error
+      ? reason.message
+      : typeof reason === 'string'
+        ? reason
+        : 'Request was aborted'
+  const error = new Error(message, { cause: reason })
   error.name = 'AbortError'
   return error
 }
@@ -160,12 +176,7 @@ async function send(config: ExecuteConfig, headers: Headers): Promise<unknown> {
       response.headers.get('retry-after')
     )
   } catch (error) {
-    if (
-      typeof error === 'object' &&
-      error !== null &&
-      'name' in error &&
-      error.name === 'AbortError'
-    ) {
+    if (controller.signal.aborted) {
       if (timedOut) throw timeoutError(timeout)
       throw abortError(request.signal?.reason)
     }

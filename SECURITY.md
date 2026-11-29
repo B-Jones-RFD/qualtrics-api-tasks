@@ -7,9 +7,9 @@ network on your behalf, so security reports are taken seriously.
 
 | Version | Supported           |
 | ------- | ------------------- |
-| 3.x     | Yes                 |
-| 2.x     | Security fixes only |
-| < 2.0   | No                  |
+| 4.x     | Yes                 |
+| 3.x     | Security fixes only |
+| < 3.0   | No                  |
 
 ## Reporting a vulnerability
 

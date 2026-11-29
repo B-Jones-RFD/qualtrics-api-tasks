@@ -1,6 +1,7 @@
 import type {
   ConnectionContext,
   ConnectionOptions,
+  Failure,
   Result,
   TokenCache,
 } from './types.js'
@@ -21,17 +22,17 @@ function createTokenCache(options: ConnectionOptions): TokenCache {
       if (value !== undefined && Date.now() < expiresAt) {
         return Promise.resolve(success(value))
       }
-      if (inflight) return inflight
       if (!oauth)
         return Promise.resolve({
           success: false,
           error: 'ConnectionOptions.oauth is not configured',
           code: 'AUTH',
         })
-      inflight = requestBearerToken(options)({
+      // Shared by every concurrent caller, so it must not carry one caller's
+      // signal; each caller stops waiting on its own signal instead.
+      inflight ??= requestBearerToken(options)({
         ...oauth,
         timeout: request?.timeout,
-        signal: request?.signal,
       })
         .then((res) => {
           if (!res.success) return res
@@ -45,13 +46,35 @@ function createTokenCache(options: ConnectionOptions): TokenCache {
         .finally(() => {
           inflight = undefined
         })
-      return inflight
+      return untilAborted(inflight, request?.signal)
     },
     invalidate() {
       value = undefined
       expiresAt = 0
     },
   }
+}
+
+/** Resolves with `promise`, or with an ABORTED failure as soon as `signal` aborts. */
+function untilAborted(
+  promise: Promise<Result<string>>,
+  signal: AbortSignal | undefined
+): Promise<Result<string>> {
+  if (!signal) return promise
+  const aborted: Failure = {
+    success: false,
+    error: 'Bearer token request was aborted',
+    code: 'ABORTED',
+  }
+  if (signal.aborted) return Promise.resolve(aborted)
+  return new Promise((resolve) => {
+    const onAbort = () => resolve(aborted)
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then((result) => {
+      signal.removeEventListener('abort', onAbort)
+      resolve(result)
+    })
+  })
 }
 
 /**

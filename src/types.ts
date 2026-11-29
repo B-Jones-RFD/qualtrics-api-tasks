@@ -18,10 +18,20 @@ export type Success<T> = { success: true; data: T }
  * - `ABORTED` — the request was cancelled through `signal`.
  * - `NETWORK` — DNS, connection or TLS failure before a response arrived.
  * - `PARSE`   — Qualtrics answered 2xx but the body was not in the expected shape.
+ * - `JOB_FAILED` — a Qualtrics job (contact import, response export) reported a failed status. `details` carries the job's error code and message when Qualtrics sent them.
+ * - `POLL_EXHAUSTED` — the job had not finished after `poll.maxAttempts` progress checks.
  * - `UNKNOWN` — anything else.
  */
 export type FailureCode =
-  'HTTP' | 'AUTH' | 'TIMEOUT' | 'ABORTED' | 'NETWORK' | 'PARSE' | 'UNKNOWN'
+  | 'HTTP'
+  | 'AUTH'
+  | 'TIMEOUT'
+  | 'ABORTED'
+  | 'NETWORK'
+  | 'PARSE'
+  | 'JOB_FAILED'
+  | 'POLL_EXHAUSTED'
+  | 'UNKNOWN'
 
 /** The `meta.error` object Qualtrics returns in a failed response body, when present. */
 export type QualtricsError = {
@@ -38,7 +48,8 @@ export type QualtricsError = {
  *
  * `error` is a human-readable message prefixed with the action name, for
  * logging. `code` classifies the failure; `status` and `details` are present
- * for `HTTP`/`AUTH` failures when Qualtrics supplied them.
+ * for `HTTP`/`AUTH` failures when Qualtrics supplied them, and `details` for
+ * `JOB_FAILED` when the job reported an error.
  */
 export type Failure = {
   success: false
@@ -659,9 +670,9 @@ export type Connection = {
    * Imports contacts into a mailing list end to end: starts the import,
    * polls its status (once a second for up to five minutes unless `poll`
    * says otherwise) and returns the final status, which carries the
-   * added/updated/failed counts and invalid emails. Fails with `HTTP` if
-   * Qualtrics reports the import failed and `TIMEOUT` if it does not finish
-   * in time.
+   * added/updated/failed counts and invalid emails. Fails with `JOB_FAILED` if
+   * Qualtrics reports the import failed and `POLL_EXHAUSTED` if it does not
+   * finish in time.
    * @see https://api.qualtrics.com/1ac99fba8ca5b-contact-imports
    */
   importContacts: Action<ImportContactsOptions, ContactsImportSummaryResponse>
@@ -784,9 +795,9 @@ export type Connection = {
    * progress (once a second for up to five minutes unless `poll` says
    * otherwise) until `status` is `'complete'`, downloads the file and decodes it. Resolves to the
    * export's contents — a UTF-8 string for the text formats, a `Buffer` for
-   * `spss` — whether or not Qualtrics compressed it. Fails with `HTTP` if
+   * `spss` — whether or not Qualtrics compressed it. Fails with `JOB_FAILED` if
    * Qualtrics reports the export failed (the job's error code and message
-   * are in `details`) and `TIMEOUT` if it does not finish in time. Use the three step actions
+   * are in `details`) and `POLL_EXHAUSTED` if it does not finish in time. Use the three step actions
    * below for the raw file.
    * @see https://api.qualtrics.com/u9e5lh4172v0v-survey-response-export-guide
    */

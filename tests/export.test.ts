@@ -126,7 +126,7 @@ describe('exportResponses', () => {
     const res = await connection.exportResponses(options)
     expect(res.success).toBe(false)
     if (!res.success) {
-      expect(res.code).toBe('HTTP')
+      expect(res.code).toBe('JOB_FAILED')
       expect(res.error).toBe(
         "Error in exportResponses: export failed with status 'failed' (EXPORTS_109: The field that is present in a filter does not exist in the fieldset.)"
       )
@@ -175,7 +175,7 @@ describe('exportResponses', () => {
     })
   })
 
-  it('honours per-call poll options and reports TIMEOUT with them', async () => {
+  it('honours per-call poll options and reports POLL_EXHAUSTED with them', async () => {
     vi.useFakeTimers()
     const { seen } = stubExport({ polls: 10 })
     const connection = createConnection({ datacenterId: 'ca1', apiToken: 'a' })
@@ -187,7 +187,7 @@ describe('exportResponses', () => {
     const res = await pending
     expect(res.success).toBe(false)
     if (!res.success) {
-      expect(res.code).toBe('TIMEOUT')
+      expect(res.code).toBe('POLL_EXHAUSTED')
       expect(res.error).toMatch(/did not complete within 0.3 seconds/)
     }
     expect(seen.filter((s) => s.endsWith('/p1'))).toHaveLength(3)
@@ -229,7 +229,7 @@ describe('exportResponses', () => {
     const res = await connection.exportResponses(options)
     expect(res.success).toBe(false)
     if (!res.success) {
-      expect(res.code).toBe('HTTP')
+      expect(res.code).toBe('JOB_FAILED')
       expect(res.error).toMatch(/export failed with status 'failed'/)
     }
     expect(seen.some((s) => s.endsWith('/file'))).toBe(false)

@@ -57,7 +57,7 @@ async function runExport(
         `Error in ${action}: export failed with status '${progress.status}'${
           reason ? ` (${reason})` : ''
         }`,
-        'HTTP'
+        'JOB_FAILED'
       )
       if (progress.error)
         failed.details = {
@@ -73,7 +73,7 @@ async function runExport(
         } seconds (status '${progress.status}', ${
           progress.percentComplete
         }% complete)`,
-        'TIMEOUT'
+        'POLL_EXHAUSTED'
       )
 
     // Step 3

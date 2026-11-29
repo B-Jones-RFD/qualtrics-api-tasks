@@ -104,19 +104,19 @@ describe('importContacts', () => {
     const res = await pending
     expect(res.success).toBe(false)
     if (!res.success) {
-      expect(res.code).toBe('TIMEOUT')
+      expect(res.code).toBe('POLL_EXHAUSTED')
       expect(res.error).toMatch(/did not complete within 0.2 seconds/)
     }
     expect(seen.filter((s) => s.endsWith('/PGRS_1'))).toHaveLength(4)
   })
 
-  it('fails with HTTP when the import failed', async () => {
+  it('fails with JOB_FAILED when the import failed', async () => {
     stubImport({ status: 'failed' })
     const connection = createConnection({ datacenterId: 'ca1', apiToken: 'a' })
     const res = await connection.importContacts(options)
     expect(res.success).toBe(false)
     if (!res.success) {
-      expect(res.code).toBe('HTTP')
+      expect(res.code).toBe('JOB_FAILED')
       expect(res.error).toBe(
         "Error in importContacts: import failed with status 'failed'"
       )

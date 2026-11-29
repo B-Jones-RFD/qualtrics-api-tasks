@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { execute } from '../src/qualtrics/index.js'
+import { testConnection } from '../src/methods/testConnection.js'
 import { QualtricsApiError } from '../src/errors.js'
 import { isFailedStatus, segment } from '../src/utils/index.js'
 import { safeParseFile } from '../src/utils/parsers.js'
@@ -14,6 +15,20 @@ const stubFetch = (
   init: ResponseInit & { headers?: Record<string, string> } = {}
 ) => {
   const fetchMock = vi.fn(async () => new Response(body, init))
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+/** A fetch that never settles on its own and rejects with `init.signal.reason` when the signal aborts, as fetch does. */
+const stubPendingFetch = () => {
+  const fetchMock = vi.fn(
+    (_url: URL, init: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () =>
+          reject(init.signal?.reason)
+        )
+      })
+  )
   vi.stubGlobal('fetch', fetchMock)
   return fetchMock
 }
@@ -100,6 +115,20 @@ describe('execute', () => {
     )
   })
 
+  it('fails with PARSE when a 2xx JSON body is not valid JSON', async () => {
+    stubFetch('{"result":', {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })
+    const res = await testConnection(connectionOptions)()
+    expect(res.success).toBe(false)
+    if (res.success) return
+    expect(res.code).toBe('PARSE')
+    expect(res.error).toMatch(
+      /^Error in testConnection: Response body is not valid JSON: /
+    )
+  })
+
   it('throws a QualtricsApiError carrying status, details and Retry-After', async () => {
     stubFetch(
       JSON.stringify({
@@ -135,19 +164,7 @@ describe('execute', () => {
   })
 
   it('throws a TimeoutError when the request times out', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        (_url: URL, init: RequestInit) =>
-          new Promise((_resolve, reject) => {
-            init.signal?.addEventListener('abort', () => {
-              const err = new Error('aborted')
-              err.name = 'AbortError'
-              reject(err)
-            })
-          })
-      )
-    )
+    stubPendingFetch()
     const err = await rejectionOf(
       execute({
         connectionOptions,
@@ -160,19 +177,7 @@ describe('execute', () => {
   })
 
   it('throws an AbortError when the caller aborts', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        (_url: URL, init: RequestInit) =>
-          new Promise((_resolve, reject) => {
-            init.signal?.addEventListener('abort', () => {
-              const err = new Error('aborted')
-              err.name = 'AbortError'
-              reject(err)
-            })
-          })
-      )
-    )
+    stubPendingFetch()
     const controller = new AbortController()
     const pending = rejectionOf(
       execute({
@@ -199,6 +204,72 @@ describe('execute', () => {
     )
     expect(err.name).toBe('AbortError')
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('fails with ABORTED when the caller aborts with their own reason during the request', async () => {
+    stubPendingFetch()
+    const controller = new AbortController()
+    const pending = testConnection(connectionOptions)({
+      signal: controller.signal,
+    })
+    controller.abort(new Error('user left'))
+    const res = await pending
+    expect(res.success).toBe(false)
+    if (res.success) return
+    expect(res.code).toBe('ABORTED')
+    expect(res.error).toBe('Error in testConnection: user left')
+  })
+
+  it("fails with ABORTED when the signal was already aborted with the caller's own reason", async () => {
+    const fetchMock = stubFetch('{}')
+    const controller = new AbortController()
+    controller.abort(new Error('user left'))
+    const res = await testConnection(connectionOptions)({
+      signal: controller.signal,
+    })
+    expect(res.success).toBe(false)
+    if (res.success) return
+    expect(res.code).toBe('ABORTED')
+    expect(res.error).toBe('Error in testConnection: user left')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it("keeps the caller's reason as the cause of the AbortError", async () => {
+    stubPendingFetch()
+    const controller = new AbortController()
+    const reason = new Error('user left')
+    const pending = rejectionOf(
+      execute({
+        connectionOptions,
+        route: '/x',
+        request: { signal: controller.signal },
+      })
+    )
+    controller.abort(reason)
+    const err = await pending
+    expect(err.name).toBe('AbortError')
+    expect(err.cause).toBe(reason)
+  })
+
+  it('fails with TIMEOUT when the signal aborts with a TimeoutError reason', async () => {
+    stubPendingFetch()
+    const controller = new AbortController()
+    const pending = testConnection(connectionOptions)({
+      signal: controller.signal,
+    })
+    controller.abort(new DOMException('signal timed out', 'TimeoutError'))
+    const res = await pending
+    expect(res.success).toBe(false)
+    if (res.success) return
+    expect(res.code).toBe('TIMEOUT')
+  })
+
+  it('fails with TIMEOUT when the connection timeout elapses', async () => {
+    stubPendingFetch()
+    const res = await testConnection(connectionOptions)({ timeout: 10 })
+    expect(res.success).toBe(false)
+    if (res.success) return
+    expect(res.code).toBe('TIMEOUT')
   })
 })
 

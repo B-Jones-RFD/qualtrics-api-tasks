@@ -19,6 +19,8 @@ function describe(result: pkg.Result<unknown>): string {
     case 'ABORTED':
     case 'NETWORK':
     case 'PARSE':
+    case 'JOB_FAILED':
+    case 'POLL_EXHAUSTED':
     case 'UNKNOWN':
       return `${code}: ${failure.error}`
     default: {
@@ -58,7 +60,9 @@ export async function floor(): Promise<string[]> {
   results.push(await tokens.get({ timeout: 1000 }))
   tokens.invalidate()
 
-  const factory: pkg.ConnectionFactory = pkg.createConnection
+  const factory: pkg.ConnectionFactory = pkg.createQualtricsConnection
+  const deprecatedFactory: pkg.ConnectionFactory = pkg.createConnection
+  results.push(await deprecatedFactory(options).testConnection())
   const connection: pkg.Connection = factory(options)
 
   const request: pkg.RequestOptions = {

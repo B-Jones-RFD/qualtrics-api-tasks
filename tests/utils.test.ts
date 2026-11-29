@@ -57,9 +57,20 @@ describe('safeParseFileProgressResponse', () => {
 
   it('should fail with missing props', () => {
     const res = { result: { fileId: 'f', percentComplete: 0 } }
-    const expected = failure('File Progress Response invalid format')
+    const expected = failure(
+      'File Progress Response: status must be a string (got undefined)'
+    )
     const parsed = safeParseFileProgressResponse(res)
     expect(parsed).toStrictEqual(expected)
+  })
+
+  it('fails with PARSE naming a field of the wrong type', () => {
+    const res = { result: { ...fixture.result, percentComplete: '100' } }
+    expect(safeParseFileProgressResponse(res)).toStrictEqual(
+      failure(
+        'File Progress Response: percentComplete must be a number (got string)'
+      )
+    )
   })
 })
 
@@ -98,9 +109,18 @@ describe('safeParseStartFileExportResponse', () => {
         status: 'inProgress',
       },
     }
-    const expected = failure('Start Export Response invalid format')
+    const expected = failure(
+      'Start Export Response: progressId must be a string (got undefined)'
+    )
     const parsed = safeParseStartFileExportResponse(res)
     expect(parsed).toStrictEqual(expected)
+  })
+
+  it('fails with PARSE naming a field of the wrong type', () => {
+    const res = { result: { ...fixture.result, status: null } }
+    expect(safeParseStartFileExportResponse(res)).toStrictEqual(
+      failure('Start Export Response: status must be a string (got null)')
+    )
   })
 })
 
@@ -190,9 +210,29 @@ describe('safeParseStartContactsImportResponse', () => {
         status: 'Progress',
       },
     }
-    const expected = failure('Start Contacts Import Response invalid format')
+    const expected = failure(
+      'Start Contacts Import Response: id must be a string (got undefined)'
+    )
     const parsed = safeParseStartContactsImportResponse(res)
     expect(parsed).toStrictEqual(expected)
+  })
+
+  it('fails with PARSE naming a field of the wrong type', () => {
+    const res = { result: { ...fixture.result, id: 42 } }
+    expect(safeParseStartContactsImportResponse(res)).toStrictEqual(
+      failure(
+        'Start Contacts Import Response: id must be a string (got number)'
+      )
+    )
+  })
+
+  it('fails with PARSE when contacts is not an array', () => {
+    const res = { result: { ...fixture.result, contacts: {} } }
+    expect(safeParseStartContactsImportResponse(res)).toStrictEqual(
+      failure(
+        'Start Contacts Import Response: contacts must be a array (got object)'
+      )
+    )
   })
 })
 
@@ -242,9 +282,20 @@ describe('safeParseContactImportStatus', () => {
         status: 'inProgress',
       },
     }
-    const expected = failure('Contacts Import Status Response invalid format')
+    const expected = failure(
+      'Contacts Import Status Response: contacts must be a object (got undefined)'
+    )
     const parsed = safeParseContactsImportStatus(res)
     expect(parsed).toStrictEqual(expected)
+  })
+
+  it('fails with PARSE naming a field of the wrong type', () => {
+    const res = { result: { ...fixture.result, percentComplete: '100' } }
+    expect(safeParseContactsImportStatus(res)).toStrictEqual(
+      failure(
+        'Contacts Import Status Response: percentComplete must be a number (got string)'
+      )
+    )
   })
 })
 
@@ -387,9 +438,18 @@ describe('safeParseGetDistribution', () => {
         badProp: 'Test',
       },
     }
-    const expected = failure(`Properties missing in Get Distribution response`)
+    const expected = failure(
+      'Get Distribution response: id must be a string (got undefined)'
+    )
     const parsed = safeParseGetDistribution(res)
     expect(parsed).toStrictEqual(expected)
+  })
+
+  it('fails with PARSE naming a field of the wrong type', () => {
+    const res = { result: { id: 'testID', stats: [] } }
+    expect(safeParseGetDistribution(res)).toStrictEqual(
+      failure('Get Distribution response: stats must be a object (got object)')
+    )
   })
 })
 
