@@ -101,16 +101,17 @@ async function runExport(
 }
 
 /**
- * Export Survey Responses
+ * Exports a survey's responses end to end and resolves to the decoded file.
  *
- * Implements Survey Response File Export end to end: starts the export,
- * polls its progress (once a second for up to five minutes unless `poll`
- * says otherwise) until it is complete, downloads the file and decodes it.
- * The data is the export's contents — a UTF-8 string for
+ * Starts the export, polls its progress (once a second for up to five minutes
+ * unless `poll` says otherwise) until it is complete, downloads the file and
+ * decodes it. The data is the export's contents — a UTF-8 string for
  * `csv`/`tsv`/`json`/`ndjson`/`xml` and a `Buffer` for `spss` — whether or
  * not Qualtrics compressed it. Use {@link exportResponsesWithProgress} to
  * also receive the `continuationToken`, or the three-step actions for the
  * raw bytes.
+ * Standalone form of {@link Connection.exportResponses}, which documents the
+ * options and result in full.
  * @see https://api.qualtrics.com/u9e5lh4172v0v-survey-response-export-guide
  */
 export const exportResponses: ActionFactory<
@@ -129,12 +130,14 @@ export const exportResponses: ActionFactory<
   }
 
 /**
- * Export Survey Responses (with progress)
+ * Exports a survey's responses like {@link exportResponses} and also resolves
+ * to the final progress record.
  *
- * The same workflow as {@link exportResponses}; the data also carries the
- * final progress record, so the `continuationToken` of an export started
- * with `allowContinuation` (or a previous token) can be kept for the next
- * incremental export.
+ * Keeping the record's `continuationToken` (from an export started with
+ * `allowContinuation` or a previous token) allows the next incremental
+ * export.
+ * Standalone form of {@link Connection.exportResponsesWithProgress}, which documents the
+ * options and result in full.
  * @see https://api.qualtrics.com/u9e5lh4172v0v-survey-response-export-guide
  */
 export const exportResponsesWithProgress: ActionFactory<

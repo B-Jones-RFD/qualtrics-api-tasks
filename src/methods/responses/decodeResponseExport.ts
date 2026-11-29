@@ -18,6 +18,10 @@ const TEXT_FORMATS = new Set<ResponseFormat>([
  * Qualtrics returns a single-entry zip archive unless the export was started
  * with `compress: false`; either way the result is the export's contents —
  * a UTF-8 string for the text formats and a `Buffer` for `spss`.
+ *
+ * @param file - The export file as downloaded, zipped or not.
+ * @param format - The format the export was started with; defaults to `'csv'`.
+ * @returns The export's contents, or a `PARSE` failure for a bad or multi-entry archive.
  */
 export function decodeResponseExport(
   file: Buffer,

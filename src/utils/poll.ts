@@ -1,6 +1,8 @@
 import type { PollOptions } from '../types.js'
 
+/** Once a second: Qualtrics jobs usually finish in seconds, so a short interval returns soon after they do. */
 export const DEFAULT_POLL_INTERVAL_MS = 1000
+/** 300 checks at the default interval is five minutes: room for large exports, which take minutes. */
 export const DEFAULT_POLL_MAX_ATTEMPTS = 300
 
 /** Applies defaults to caller-supplied {@link PollOptions}. */

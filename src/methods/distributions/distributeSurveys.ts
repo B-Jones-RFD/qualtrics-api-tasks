@@ -11,11 +11,13 @@ import { createReminder } from './createReminder.js'
 import { createConnectionContext } from '../../context.js'
 
 /**
- * Distribute Surveys
+ * Distributes a survey end to end and resolves to every id it created.
  *
- * Implements survey distribution end to end: creates a mailing list, imports
- * the contacts, creates the distribution and schedules a reminder. The data
- * carries every id created along the way and the import's final status.
+ * Creates a mailing list, imports the contacts, creates the distribution and
+ * schedules a reminder. The data also carries the import's final status.
+ * Standalone form of {@link Connection.distributeSurveys}, which documents the
+ * options and result in full.
+ * @see https://api.qualtrics.com/573e3f0a94888-create-distribution
  */
 export const distributeSurveys: ActionFactory<
   DistributionOptions,

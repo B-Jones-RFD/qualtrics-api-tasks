@@ -11,13 +11,14 @@ import { getContactsImportStatus } from './getContactsImportStatus.js'
 import { createConnectionContext } from '../../context.js'
 
 /**
- * Import Contacts
+ * Imports contacts end to end and resolves to the import's final status.
  *
- * Implements import contacts end to end: starts the import and polls its
- * status (once a second for up to five minutes unless `poll` says otherwise)
- * until it completes. The data is the final status response, which carries
- * the added/updated/failed counts and invalid emails. The deprecated summary
- * endpoint is no longer called.
+ * Starts the import and polls its status (once a second for up to five
+ * minutes unless `poll` says otherwise) until it completes. The final status
+ * carries the added/updated/failed counts and invalid emails. The deprecated
+ * summary endpoint is no longer called.
+ * Standalone form of {@link Connection.importContacts}, which documents the
+ * options and result in full.
  * @see https://api.qualtrics.com/1ac99fba8ca5b-contact-imports
  */
 export const importContacts: ActionFactory<

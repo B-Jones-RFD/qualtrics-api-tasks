@@ -1,11 +1,20 @@
 import type { Failure, Result, RetryOptions } from './types.js'
 
+/** Two retries after the first attempt: enough to ride out a blip without stalling a caller. */
 const DEFAULT_RETRIES = 2
+/** A short first wait, so a quick recovery costs little added latency. */
 const DEFAULT_BASE_DELAY_MS = 200
+/** Caps one wait, and any longer `Retry-After`, so retrying never holds a caller for long. */
 const DEFAULT_MAX_DELAY_MS = 5000
+/** Rate limiting and gateway or availability errors are transient; other statuses will not change on retry. */
 const RETRYABLE_STATUSES = new Set([429, 502, 503, 504])
 
-/** Default {@link RetryOptions.retryOn}: transient transport and server errors. */
+/**
+ * Default {@link RetryOptions.retryOn}: transient transport and server errors.
+ *
+ * @param failure - The failure to classify.
+ * @returns `true` for `NETWORK`, `TIMEOUT` and HTTP 429/502/503/504 failures.
+ */
 export function isTransientFailure(failure: Failure): boolean {
   switch (failure.code) {
     case 'NETWORK':
@@ -41,6 +50,11 @@ function delay(ms: number, signal: AbortSignal | undefined): Promise<void> {
  * result; never throws. `ABORTED` failures and an aborted `signal` end
  * retrying immediately. A `retryOn` that throws also ends retrying: the
  * failure it was called with is returned unchanged.
+ *
+ * @param retry - Retry settings; when `undefined`, `attempt` runs once.
+ * @param signal - Aborting it ends retrying and cuts short a pending wait.
+ * @param attempt - Runs one try and resolves with its {@link Result}.
+ * @returns The result of the last attempt made.
  */
 export async function withRetry<T>(
   retry: RetryOptions | undefined,

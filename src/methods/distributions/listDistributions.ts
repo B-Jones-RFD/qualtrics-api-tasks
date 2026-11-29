@@ -11,9 +11,10 @@ import { createConnectionContext } from '../../context.js'
 import { withRetry } from '../../retry.js'
 
 /**
- * List Distributions
+ * Lists a survey's distributions and resolves to the first page.
  *
- * Implements List Distributions
+ * Standalone form of {@link Connection.listDistributions}, which documents the
+ * options and result in full.
  * @see https://api.qualtrics.com/234bb6b16cf6d-list-distributions
  */
 export const listDistributions: ActionFactory<

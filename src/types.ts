@@ -52,8 +52,11 @@ export type QualtricsError = {
  * `JOB_FAILED` when the job reported an error.
  */
 export type Failure = {
+  /** Always `false`; narrows a {@link Result} to a failure. */
   success: false
+  /** Human-readable message prefixed with the action name, for logging. */
   error: string
+  /** Classification of the failure; branch on this. */
   code: FailureCode
   /** HTTP status code, for `HTTP` and `AUTH` failures. */
   status?: number
@@ -76,14 +79,20 @@ export type Failure = {
  */
 export type Result<T> = Success<T> | Failure
 
-/** An asynchronous Qualtrics operation bound to a connection. */
+/**
+ * An asynchronous Qualtrics operation bound to a connection.
+ * @param options - The action's own options plus {@link RequestOptions}.
+ * @returns A {@link Result}; the action never throws.
+ */
 export type Action<TConfig, TResponse> = (
   options: TConfig
 ) => Promise<Result<TResponse>>
 
 /** OAuth 2.0 client-credentials used for a managed bearer token. */
 export type OAuthOptions = {
+  /** Qualtrics OAuth client id. */
   clientId: string
+  /** Qualtrics OAuth client secret (the client password). */
   clientSecret: string
   /** Space-separated scopes, e.g. `'read:surveys write:distributions'`. */
   scope: string
@@ -140,6 +149,7 @@ export type TokenCache = {
 
 /** Per-connection state shared by every action bound to it. */
 export type ConnectionContext = {
+  /** The managed bearer token cache the bound actions share. */
   tokens: TokenCache
 }
 
@@ -147,6 +157,9 @@ export type ConnectionContext = {
  * Factory that binds an action to {@link ConnectionOptions}. The optional
  * `context` (from {@link createConnectionContext}) lets standalone actions
  * share one managed bearer token; when omitted the action keeps its own.
+ * @param options - Datacenter, credentials, timeout and retry for the action.
+ * @param context - Shared per-connection state; a fresh one when omitted.
+ * @returns The bound {@link Action}.
  */
 export type ActionFactory<TParams, TResponse> = (
   options: ConnectionOptions,
@@ -203,9 +216,13 @@ export type EmbeddedDataValue = string | number | boolean
  * @see https://api.qualtrics.com/bab13356ac724-create-transaction-contacts-import
  */
 export type Contact = {
+  /** Contact's first name. */
   firstName?: string
+  /** Contact's last name. */
   lastName?: string
+  /** Contact's email address. */
   email?: string
+  /** Contact's phone number. */
   phone?: string
   /** Id of an existing directory contact to update, e.g. `'CID_…'`. */
   id?: string
@@ -215,6 +232,7 @@ export type Contact = {
   embeddedData?: Record<string, EmbeddedDataValue>
   /** Preferred language code. */
   language?: string
+  /** Whether the contact has opted out of email. */
   unsubscribed?: boolean
   /** Keys must appear in {@link TransactionMeta.fields}; requires `transactionMeta` on the import. */
   transactionData?: Record<string, EmbeddedDataValue>
@@ -234,55 +252,96 @@ export type TransactionMeta = {
  * read the message from the library or `getDistribution`.
  */
 export type Distribution = {
+  /** Distribution id. */
   id: string
+  /** Id of the distribution this one follows up (e.g. the invite a reminder belongs to). */
   parentDistributionId: string
+  /** Id of the user who owns the distribution. */
   ownerId: string
+  /** Id of the Qualtrics organization (brand) the distribution belongs to. */
   organizationId: string
+  /** Processing status of the distribution request, as reported by Qualtrics. */
   requestStatus: string
+  /** Kind of distribution, e.g. `'Invite'` or `'Reminder'`. */
   requestType: DistributionRequestType
+  /** When the distribution is or was sent, as an ISO 8601 string. */
   sendDate: string
+  /** When the distribution was created, as an ISO 8601 string. */
   createdDate: string
+  /** When the distribution was last modified, as an ISO 8601 string. */
   modifiedDate: string
+  /** Email headers the distribution was sent with. */
   headers: {
+    /** Originating email address. */
     fromEmail: string
+    /** Reply-to address. */
     replyToEmail: string
+    /** Email from name. */
     fromName: string
+    /** Email subject. */
     subject: string
   }
+  /** Who the distribution was sent to. */
   recipients: {
+    /** Mailing list id, `'CG_…'`. */
     mailingListId: string
+    /** Single contact the distribution was narrowed to. */
     contactId: string
+    /** Library the mailing list belongs to. */
     libraryId: string
+    /** Sample the recipients were drawn from. */
     sampleId: string
   }
+  /** Library message the distribution sent. */
   message: {
+    /** Library the message belongs to. */
     libraryId: string
+    /** Library message id. */
     messageId: string
+    /** Message text; no longer populated by List Distributions. */
     messageText: string
+    /** Message category, e.g. `invite` or `reminder`. */
     messageType: string
   }
+  /** The survey link the distribution carries. */
   surveyLink: {
+    /** Survey the link opens. */
     surveyId: string
+    /** When the link expires, as an ISO 8601 string. */
     expirationDate: string
+    /** Individual, Multiple or Anonymous link. */
     linkType: SurveyLinkType
   }
+  /** Delivery and response counts for the distribution. */
   stats: {
+    /** Messages sent. */
     sent: number
+    /** Messages that failed to send. */
     failed: number
+    /** Recipients who started the survey. */
     started: number
+    /** Messages that bounced. */
     bounced: number
+    /** Messages opened. */
     opened: number
+    /** Recipients skipped. */
     skipped: number
+    /** Recipients who finished the survey. */
     finished: number
+    /** Spam complaints. */
     complaints: number
+    /** Messages blocked. */
     blocked: number
   }
+  /** Embedded data sent with the distribution. */
   embeddedData: Record<string, string>
 }
 
 /** A message in a library, as listed by `listLibraryMessages`. */
 export type LibraryMessage = {
+  /** Library message id; pass it as a `messageId`. */
   id: string
+  /** The message's description (its name in the library). */
   description: string
   /** e.g. `invite`, `reminder`, `thankYou`, `endOfSurvey`, `general`. */
   category: string
@@ -294,7 +353,9 @@ export type LibraryMessage = {
  * action, or use `listAll*` / `iterate*` to follow it automatically.
  */
 export type PagedResponse<T> = {
+  /** The items on this page. */
   elements: T[]
+  /** Absolute URL of the next page, or `null` on the last page. */
   nextPage: string | null
 }
 
@@ -320,6 +381,8 @@ export type ListAllOptions<TListOptions> = TListOptions & {
  *   if (!page.success) throw new Error(page.error)
  *   for (const d of page.data.elements) console.log(d.id)
  * }
+ * @param options - The list action's options plus an optional `maxPages` cap.
+ * @returns An async generator of page results.
  */
 export type PagedIterator<TListOptions, T> = (
   options: ListAllOptions<TListOptions>
@@ -335,27 +398,36 @@ export type ResponseExportData = string | Buffer
 // Action options
 // ---------------------------------------------------------------------------
 
+/**
+ * Options for {@link Connection.getBearerToken}: the OAuth client credentials
+ * plus request options (a `bearerToken` makes no sense here).
+ */
 export type GetBearerTokenOptions = Omit<RequestOptions, 'bearerToken'> &
   OAuthOptions
 
 /** Parsed `/oauth2/token` response. */
 export type BearerTokenResponse = {
+  /** The bearer token to send as `bearerToken`. */
   accessToken: string
   /** Lifetime in seconds as reported by Qualtrics (3600 when absent). */
   expiresIn: number
 }
 
+/** Options for {@link Connection.createMailingList}. */
 export type CreateMailingListOptions = RequestOptions & {
   /** Directory (pool) id, `'POOL_…'`. */
   directoryId: string
+  /** Name of the new mailing list. */
   name: string
   /** Owning user or group id; defaults to the caller. */
   ownerId?: string
-  /** Import mapped embedded data as list metadata instead of contact data. */
+  /** Import mapped embedded data as list metadata instead of contact data (default `false`). */
   prioritizeListMetadata?: boolean
 }
 
+/** Options for {@link Connection.listLibraryMessages} and its paging variants. */
 export type ListLibraryMessagesOptions = RequestOptions & {
+  /** Library whose messages are listed. */
   libraryId: string
   /** Filter by category, e.g. `'invite'`, `'reminder'`, `'thankYou'`. */
   category?: string
@@ -363,15 +435,21 @@ export type ListLibraryMessagesOptions = RequestOptions & {
   offset?: number
 }
 
+/** Options for {@link Connection.getContactsImportStatus}. */
 export type GetContactsImportStatusOptions = RequestOptions & {
+  /** Directory (pool) id the import runs in, `'POOL_…'`. */
   directoryId: string
   /** Import job id returned by `startContactsImport`, `'PGRS_…'`. */
   importId: string
+  /** Mailing list the contacts are imported into, `'CG_…'`. */
   mailingListId: string
 }
 
+/** Options for {@link Connection.startContactsImport}. */
 export type StartContactsImportOptions = RequestOptions & {
+  /** Directory (pool) id to import into, `'POOL_…'`. */
   directoryId: string
+  /** Mailing list to import into, `'CG_…'`. */
   mailingListId: string
   /** At most 10 000 contacts / 5 MB per import. */
   contacts: Array<Contact>
@@ -379,40 +457,51 @@ export type StartContactsImportOptions = RequestOptions & {
   transactionMeta?: TransactionMeta
 }
 
+/** Options for {@link Connection.importContacts}: the import plus polling cadence. */
 export type ImportContactsOptions = StartContactsImportOptions & {
   /** Polling cadence for the import job; one check per second for five minutes when omitted. */
   poll?: PollOptions
 }
 
+/** Options for {@link Connection.getDistribution}. */
 export type GetDistributionOptions = RequestOptions & {
+  /** Distribution to read. */
   distributionId: string
+  /** Survey the distribution belongs to. */
   surveyId: string
 }
 
+/** Options for {@link Connection.listDistributions} and its paging variants. */
 export type ListDistributionsOptions = RequestOptions & {
+  /** Survey whose distributions are listed. */
   surveyId: string
   /** Only distributions sent on or after this date. */
   sendStartDate?: Date
   /** Only distributions sent on or before this date. */
   sendEndDate?: Date
+  /** Only distributions of this kind. */
   distributionRequestType?: DistributionRequestType
+  /** Only distributions sent to this mailing list, `'CG_…'`. */
   mailingListId?: string
   /** Start position for the string-based pagination (`useNewPaginationScheme`). */
   skipToken?: string
-  /** Opt in to Qualtrics' faster string-based pagination. */
+  /** Opt in to Qualtrics' faster string-based pagination (default `false`). */
   useNewPaginationScheme?: boolean
   /** 1–100 (default 100). */
   pageSize?: number
 }
 
 /**
- * Options for `createDistribution`. Recipients are a mailing list (optionally
- * narrowed to one `contactId`) or a `transactionBatchId`; supply one or the
- * other.
+ * Options for {@link Connection.createDistribution}. Recipients are a mailing
+ * list (optionally narrowed to one `contactId`) or a `transactionBatchId`;
+ * supply one or the other.
  */
 export type CreateDistributionOptions = RequestOptions & {
+  /** Library that holds the message. */
   libraryId: string
+  /** Library message to send. */
   messageId: string
+  /** Message text to send. */
   messageText?: string
   /** Mailing list or contact group, `'CG_…'`. Required unless `transactionBatchId` is given. */
   mailingListId?: string
@@ -422,113 +511,178 @@ export type CreateDistributionOptions = RequestOptions & {
   transactionBatchId?: string
   /** Directory (pool) id the recipients belong to, `'POOL_…'`. */
   directoryId?: string
+  /** Originating email address. */
   fromEmail: string
+  /** Reply-to address. */
   replyToEmail?: string
+  /** Email from name. */
   fromName: string
+  /** Email subject. */
   subject: string
+  /** Survey the distribution links to. */
   surveyId: string
+  /** When the survey link expires. */
   expirationDate: Date
+  /** Survey link type: Individual, Multiple or Anonymous. */
   type: SurveyLinkType
+  /** Embedded data sent with the distribution; up to 10 keys. */
   embeddedData?: Record<string, string>
+  /** When to send the distribution. */
   sendDate: Date
 }
 
+/** Options for {@link Connection.createReminder}. */
 export type CreateReminderOptions = RequestOptions & {
+  /** The distribution being reminded. */
   distributionId: string
+  /** Library that holds the reminder message. */
   libraryId: string
+  /** Library message to send as the reminder. */
   messageId: string
+  /** Originating email address. */
   fromEmail: string
+  /** Reply-to address. */
   replyToEmail?: string
+  /** Email from name. */
   fromName: string
+  /** Email subject. */
   subject: string
+  /** When to send the reminder. */
   sendDate: Date
+  /** Embedded data sent with the reminder; up to 10 keys. */
   embeddedData?: Record<string, string>
 }
 
-/** Options for the `distributeSurveys` workflow. */
+/** Options for {@link Connection.distributeSurveys}. */
 export type DistributionOptions = RequestOptions & {
+  /** Directory (pool) id for the mailing list and import, `'POOL_…'`. */
   directoryId: string
+  /** Name of the mailing list the workflow creates. */
   mailingListName: string
   /** Owner of the new mailing list; defaults to the caller. */
   ownerId?: string
+  /** Import mapped embedded data as list metadata instead of contact data (default `false`). */
   prioritizeListMetadata?: boolean
+  /** Contacts to import; at most 10 000 contacts / 5 MB. */
   contacts: Array<Contact>
+  /** Required when any contact carries `transactionData`. */
   transactionMeta?: TransactionMeta
   /** Polling cadence for the contacts import. */
   poll?: PollOptions
+  /** Library that holds the distribution and reminder messages. */
   libraryId: string
+  /** Library message to send as the distribution. */
   distributionMessageId: string
+  /** Distribution message text to send. */
   distributionMessageText?: string
+  /** Library message to send as the reminder. */
   reminderMessageId: string
+  /** Currently has no effect: the reminder always uses `reminderMessageId`. */
   reminderMessageText?: string
+  /** Transaction batch to distribute to, `'BT_…'`. */
   transactionBatchId?: string
+  /** Originating email address, for the distribution and the reminder. */
   fromEmail: string
+  /** Reply-to address, for the distribution and the reminder. */
   replyToEmail?: string
+  /** Email from name, for the distribution and the reminder. */
   fromName: string
+  /** Subject of the distribution email. */
   distributionSubject: string
+  /** Subject of the reminder email. */
   reminderSubject: string
+  /** Survey the distribution links to. */
   surveyId: string
+  /** When the survey link expires. */
   expirationDate: Date
+  /** Survey link type: Individual, Multiple or Anonymous. */
   type: SurveyLinkType
+  /** Embedded data sent with the distribution and the reminder; up to 10 keys. */
   embeddedData?: Record<string, string>
+  /** When to send the distribution. */
   distributionSendDate: Date
+  /** When to send the reminder. */
   reminderSendDate: Date
 }
 
 /**
- * Options for `startResponseExport` — the Qualtrics export body plus the
- * survey id. For `json`/`ndjson` Qualtrics rejects `includeDisplayOrder`,
- * `useLabels`, `formatDecimalAsComma`, `seenUnansweredRecode`,
- * `multiselectSeenUnansweredRecode`, `timeZone`, `newlineReplacement` and
- * `breakoutSets`.
+ * Options for {@link Connection.startResponseExport} — the Qualtrics export
+ * body plus the survey id. For `json`/`ndjson` Qualtrics rejects
+ * `includeDisplayOrder`, `useLabels`, `formatDecimalAsComma`,
+ * `seenUnansweredRecode`, `multiselectSeenUnansweredRecode`, `timeZone`,
+ * `newlineReplacement` and `breakoutSets`.
  * @see https://api.qualtrics.com/6b00592b9c013-start-response-export
  */
 export type StartResponseExportOptions = RequestOptions & {
+  /** Survey whose responses are exported. */
   surveyId: string
-  /** Only responses recorded (or, with `sortByLastModifiedDate`, modified) on or after this date. */
+  /** Only responses recorded (or, with `sortByLastModifiedDate`, modified) on or after this date (default 1970). */
   startDate?: Date
-  /** Only responses recorded (or modified) before this date (exclusive). */
+  /** Only responses recorded (or modified) before this date, exclusive (default 2100). */
   endDate?: Date
-  /** File format (default `csv`). */
+  /** File format (default `'csv'`). */
   format?: ResponseFormat
+  /** Split multi-value fields into separate columns (default `true`). */
   breakoutSets?: boolean
+  /** Compress the export file (default `true`). */
   compress?: boolean
+  /** Export only responses still in progress (default `false`). */
   exportResponsesInProgress?: boolean
+  /** Export only responses matching this saved filter; cannot be combined with `allowContinuation`. */
   filterId?: string
+  /** Use a comma as the decimal separator (default `false`). */
   formatDecimalAsComma?: boolean
+  /** Include display-order columns (default `false`). */
   includeDisplayOrder?: boolean
+  /** Export at most this many responses. */
   limit?: number
+  /** Value recoded for multiselect questions seen but left unanswered. */
   multiselectSeenUnansweredRecode?: number
+  /** Replace newlines in answers with this string. */
   newlineReplacement?: string
+  /** Value recoded for questions seen but left unanswered. */
   seenUnansweredRecode?: number
+  /** Time zone used for response dates (default `'UTC'`). */
   timeZone?: string
+  /** Export the text of answer choices instead of their recode values (default `false`). */
   useLabels?: boolean
+  /** Export only these embedded data fields. */
   embeddedDataIds?: string[]
+  /** Export only these questions. */
   questionIds?: string[]
+  /** Export only these survey metadata fields. */
   surveyMetadataIds?: string[]
   /** Token from a previous export; implies `allowContinuation`, which must then be omitted. Expires after a week. */
   continuationToken?: string
-  /** Ask for a `continuationToken` when the export finishes. Cannot be combined with `filterId`. */
+  /** Ask for a `continuationToken` when the export finishes (default `false`). Cannot be combined with `filterId`. */
   allowContinuation?: boolean
+  /** Export two columns per question, recode value and label (default `false`). */
   includeLabelColumns?: boolean
+  /** Order and date-filter responses by last-modified date (default `false`). */
   sortByLastModifiedDate?: boolean
-  /** Include Wave Name / Weight Segment columns when the survey has wave weighting. */
+  /** Include Wave Name / Weight Segment columns when the survey has wave weighting (default `false`). */
   includeWaveWeights?: boolean
 }
 
-/** Options for the `exportResponses` workflows: the export body plus polling cadence. */
+/** Options for {@link Connection.exportResponses} and {@link Connection.exportResponsesWithProgress}: the export body plus polling cadence. */
 export type ExportResponsesOptions = StartResponseExportOptions & {
   /** Polling cadence for the export job; one check per second for five minutes when omitted. */
   poll?: PollOptions
 }
 
+/** Options for {@link Connection.getResponseExportProgress}. */
 export type GetResponseExportProgressOptions = RequestOptions & {
+  /** The `progressId` returned by `startResponseExport`. */
   exportProgressId: string
+  /** Survey being exported. */
   surveyId: string
 }
 
+/** Options for {@link Connection.getResponseExportFile}. */
 export type GetResponseExportFileOptions = RequestOptions & {
+  /** Survey being exported. */
   surveyId: string
+  /** The `fileId` from a progress response whose `status` is `'complete'`. */
   fileId: string
 }
 
@@ -536,10 +690,15 @@ export type GetResponseExportFileOptions = RequestOptions & {
 // Action responses
 // ---------------------------------------------------------------------------
 
+/** `result` of Start Response Export, as returned by {@link Connection.startResponseExport}. */
 export type StartResponseExportResponse = {
+  /** Export job id; pass it as `exportProgressId` to `getResponseExportProgress`. */
   progressId: string
+  /** 0–100 when the export started. */
   percentComplete: number
+  /** Job status when the export started, as reported by Qualtrics. */
   status: string
+  /** Continuation token, when Qualtrics returned one. */
   continuationToken?: string
 }
 
@@ -550,16 +709,19 @@ export type ResponseExportStatus = 'inProgress' | 'complete' | 'failed'
 export type ResponseExportJobError = {
   /** Qualtrics job error code, e.g. `'EXPORTS_109'`. */
   code?: string
+  /** Human-readable reason from Qualtrics. */
   message?: string
   /** Extra fields Qualtrics attached, e.g. `{ invalidField: 'QID1' }`. */
   context?: Record<string, unknown>
 }
 
+/** `result` of Get Response Export Progress, as returned by {@link Connection.getResponseExportProgress}. */
 export type FileProgressResponse = {
   /** Id of the file to download. `null` until `status` is `'complete'`. */
   fileId: string | null
   /** Convenience field only; download when `status` is `'complete'`, not at 100. */
   percentComplete: number
+  /** Job status; `'complete'` means the file is ready and `'failed'` carries `error`. */
   status: ResponseExportStatus | string
   /** Present once the export is complete when it was started with `allowContinuation` or a `continuationToken`. */
   continuationToken?: string
@@ -571,8 +733,11 @@ export type FileProgressResponse = {
 export type StartContactsImportResponse = {
   /** Import job id, `'PGRS_…'`. */
   id: string
+  /** The contacts as submitted to the import. */
   contacts: Array<Contact>
+  /** Tracking details Qualtrics returns for the import job; passed through unparsed. */
   tracking: object
+  /** Job status when the import started, as reported by Qualtrics. */
   status: string
 }
 
@@ -580,7 +745,9 @@ export type StartContactsImportResponse = {
 export type ContactsImportStatusResponse = {
   /** 0–100. */
   percentComplete: number
+  /** Contact counts so far. */
   contacts: {
+    /** Contacts added, updated and failed. */
     count: {
       added: number
       updated: number
@@ -589,16 +756,20 @@ export type ContactsImportStatusResponse = {
   }
   /** Malformed addresses that were skipped. */
   invalidEmails?: string[]
+  /** Transaction counts so far. */
   transactions: {
+    /** Transactions created. */
     count: {
       created: number
     }
   }
+  /** Job status, as reported by Qualtrics. */
   status: string
 }
 
 /** Final report of a contacts import, as returned by `importContacts`. */
 export type ContactsImportSummaryResponse = ContactsImportStatusResponse & {
+  /** Malformed addresses that were skipped; always present, empty when there were none. */
   invalidEmails: string[]
 }
 
@@ -606,13 +777,19 @@ export type ContactsImportSummaryResponse = ContactsImportStatusResponse & {
 export type WhoAmI = {
   /** `'UR_…'`. */
   userId: string
+  /** Brand (organization) the caller belongs to. */
   brandId?: string
+  /** The caller's Qualtrics username. */
   userName?: string
   /** `'UT_…'`. */
   accountType?: string
+  /** The caller's first name. */
   firstName?: string
+  /** The caller's last name. */
   lastName?: string
+  /** The caller's email address. */
   email?: string
+  /** Datacenter id of the caller's account, e.g. `'ca1'`. */
   datacenter?: string
 }
 

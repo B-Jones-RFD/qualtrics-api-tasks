@@ -11,10 +11,11 @@ import { createConnectionContext } from '../../context.js'
 import { withRetry } from '../../retry.js'
 
 /**
- * Get Contacts Import Status
+ * Resolves to the current status of a transaction contacts import.
  *
- * Implements Get Transaction Contacts Import Status. This is step 2 in the
- * contacts import process.
+ * This is step 2 in the contacts import process.
+ * Standalone form of {@link Connection.getContactsImportStatus}, which documents the
+ * options and result in full.
  * @see https://api.qualtrics.com/c5d22705b1d45-get-transaction-contacts-import-status
  */
 export const getContactsImportStatus: ActionFactory<

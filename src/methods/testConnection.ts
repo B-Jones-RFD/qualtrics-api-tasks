@@ -12,10 +12,11 @@ import { createConnectionContext } from '../context.js'
 import { withRetry } from '../retry.js'
 
 /**
- * Test connection to Qualtrics API
- *
  * Calls `/API/v3/whoami` with the connection's credentials (or the
  * {@link RequestOptions} given) and resolves to the caller's identity.
+ *
+ * Standalone form of {@link Connection.testConnection}, which documents the
+ * options and result in full.
  * @see https://api.qualtrics.com/dc58b844b8a14-who-am-i
  */
 export const testConnection =

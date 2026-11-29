@@ -10,10 +10,11 @@ import { execute } from '../../qualtrics/index.js'
 import { createConnectionContext } from '../../context.js'
 
 /**
- * Start Response Export
+ * Starts a survey response export.
  *
- * Implements Start Response Export. This is step 1 in the survey response
- * file export process.
+ * This is step 1 in the survey response file export process.
+ * Standalone form of {@link Connection.startResponseExport}, which documents the
+ * options and result in full.
  * @see https://api.qualtrics.com/6b00592b9c013-start-response-export
  */
 export const startResponseExport: ActionFactory<

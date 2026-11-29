@@ -5,10 +5,12 @@ import { execute } from '../../qualtrics/index.js'
 import { createConnectionContext } from '../../context.js'
 
 /**
- * Create Distribution
+ * Creates a survey distribution and resolves to its id.
  *
- * Implements Create Distribution. Recipients are `mailingListId` (optionally
- * narrowed to `contactId`) or `transactionBatchId`.
+ * Recipients are `mailingListId` (optionally narrowed to `contactId`) or
+ * `transactionBatchId`.
+ * Standalone form of {@link Connection.createDistribution}, which documents the
+ * options and result in full.
  * @see https://api.qualtrics.com/573e3f0a94888-create-distribution
  */
 export const createDistribution: ActionFactory<

@@ -10,11 +10,13 @@ import { createConnectionContext } from '../../context.js'
 import { withRetry } from '../../retry.js'
 
 /**
- * Get Response Export File
+ * Downloads a completed response export and resolves to the file body.
  *
- * Implements Get Response Export File. This is step 3 in the survey response
- * file export process. The data is the file body as a `Buffer` — a zip
- * archive unless the export was started with `compress: false`.
+ * This is step 3 in the survey response file export process. The data is a
+ * `Buffer`: a zip archive unless the export was started with
+ * `compress: false`.
+ * Standalone form of {@link Connection.getResponseExportFile}, which documents the
+ * options and result in full.
  * @see https://api.qualtrics.com/41296b6f2e828-get-response-export-file
  */
 export const getResponseExportFile: ActionFactory<

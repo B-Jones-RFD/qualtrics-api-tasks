@@ -5,7 +5,7 @@
  * (`@b-jones-rfd/qualtrics-api-tasks`), as a caller would.
  */
 import {
-  createConnection,
+  createQualtricsConnection,
   exportResponses,
 } from '@b-jones-rfd/qualtrics-api-tasks'
 import type { ConnectionOptions } from '@b-jones-rfd/qualtrics-api-tasks'
@@ -15,7 +15,7 @@ const connectionOptions: ConnectionOptions = {
   apiToken: process.env.QUALTRICS_API_TOKEN,
 }
 
-const connection = createConnection(connectionOptions)
+const connection = createQualtricsConnection(connectionOptions)
 
 // Using an instance method
 export async function checkConnection() {
@@ -25,7 +25,7 @@ export async function checkConnection() {
 }
 
 // Using OAuth client credentials: the connection manages the bearer token
-const oauthConnection = createConnection({
+const oauthConnection = createQualtricsConnection({
   datacenterId: 'ca1',
   oauth: {
     clientId: process.env.QUALTRICS_CLIENT_ID ?? '',

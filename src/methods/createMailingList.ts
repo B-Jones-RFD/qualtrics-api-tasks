@@ -6,9 +6,10 @@ import { execute } from '../qualtrics/index.js'
 import { createConnectionContext } from '../context.js'
 
 /**
- * Create Mailing List
+ * Creates a mailing list in a directory and resolves to its id.
  *
- * Implements Create Mailing List
+ * Standalone form of {@link Connection.createMailingList}, which documents the
+ * options and result in full.
  * @see https://api.qualtrics.com/3f633e4cea6cd-create-mailing-list
  */
 export const createMailingList: ActionFactory<

@@ -6,9 +6,10 @@ import { execute } from '../../qualtrics/index.js'
 import { createConnectionContext } from '../../context.js'
 
 /**
- * Create Reminder
+ * Schedules a reminder for an existing distribution and resolves to its id.
  *
- * Implements Create Reminder Distribution
+ * Standalone form of {@link Connection.createReminder}, which documents the
+ * options and result in full.
  * @see https://api.qualtrics.com/764630bb0633a-create-reminder-distribution
  */
 export const createReminder: ActionFactory<CreateReminderOptions, string> =

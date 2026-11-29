@@ -9,6 +9,7 @@ import {
   ResponseParseError,
 } from '../errors.js'
 
+/** Thirty seconds: ample for one Qualtrics API call, short enough that a hung request fails instead of stalling. */
 const DEFAULT_TIMEOUT_MS = 30 * 1000
 
 type ExecuteConfig = {

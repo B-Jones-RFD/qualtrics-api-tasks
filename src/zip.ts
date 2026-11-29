@@ -15,6 +15,9 @@ export type ZipEntry = { name: string; data: Buffer }
  * Reads every entry of a zip archive. Supports stored and deflated entries,
  * which is all Qualtrics produces; zip64 archives and encrypted entries are
  * reported as a `PARSE` failure.
+ *
+ * @param archive - The whole zip archive.
+ * @returns The archive's entries in central-directory order, or a `PARSE` failure.
  */
 export function readZip(archive: Buffer): Result<ZipEntry[]> {
   const eocd = findEndOfCentralDirectory(archive)

@@ -12,9 +12,10 @@ import { createConnectionContext } from '../context.js'
 import { withRetry } from '../retry.js'
 
 /**
- * List Library Messages
+ * Lists the messages in a library and resolves to the first page.
  *
- * Implements List Library Messages
+ * Standalone form of {@link Connection.listLibraryMessages}, which documents the
+ * options and result in full.
  * @see https://api.qualtrics.com/1d60a66b340fa-list-library-messages
  */
 export const listLibraryMessages: ActionFactory<

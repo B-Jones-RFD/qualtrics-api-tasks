@@ -11,10 +11,11 @@ import { createConnectionContext } from '../../context.js'
 import { withRetry } from '../../retry.js'
 
 /**
- * Get Response Export Progress
+ * Resolves to the current progress of a response export.
  *
- * Implements Get Response Export Progress. This is step 2 in the survey
- * response file export process.
+ * This is step 2 in the survey response file export process.
+ * Standalone form of {@link Connection.getResponseExportProgress}, which documents the
+ * options and result in full.
  * @see https://api.qualtrics.com/37e6a66f74ab4-get-response-export-progress
  */
 export const getResponseExportProgress: ActionFactory<

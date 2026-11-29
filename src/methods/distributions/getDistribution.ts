@@ -11,9 +11,10 @@ import { createConnectionContext } from '../../context.js'
 import { withRetry } from '../../retry.js'
 
 /**
- * Get Distribution
+ * Resolves to one distribution by its id.
  *
- * Implements Get Distribution
+ * Standalone form of {@link Connection.getDistribution}, which documents the
+ * options and result in full.
  * @see https://api.qualtrics.com/f5b1d8775d803-get-distribution
  */
 export const getDistribution: ActionFactory<

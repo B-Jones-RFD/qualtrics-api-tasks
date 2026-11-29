@@ -83,7 +83,19 @@ export function validateConnectionOptions(options: ConnectionOptions): void {
  * never performs network I/O. It does validate the shape of `options` and
  * throws a `TypeError` for an obvious misconfiguration.
  *
+ * @param options - Datacenter, credentials, timeout and retry settings.
+ * @returns A {@link Connection} with one method per action.
  * @throws {TypeError} When `options` are malformed.
+ * @example
+ * ```ts
+ * const connection = createQualtricsConnection({
+ *   datacenterId: 'ca1',
+ *   apiToken: process.env.QUALTRICS_API_TOKEN,
+ * })
+ * const res = await connection.testConnection()
+ * if (res.success) console.log(res.data.userId)
+ * else console.error(res.code, res.error)
+ * ```
  */
 export const createQualtricsConnection: ConnectionFactory = (options) => {
   validateConnectionOptions(options)

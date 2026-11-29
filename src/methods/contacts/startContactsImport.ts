@@ -10,10 +10,11 @@ import { execute } from '../../qualtrics/index.js'
 import { createConnectionContext } from '../../context.js'
 
 /**
- * Start Contacts Import
+ * Starts a transaction contacts import.
  *
- * Implements Create Transaction Contacts Import. This is step 1 in the
- * contacts import process.
+ * This is step 1 in the contacts import process.
+ * Standalone form of {@link Connection.startContactsImport}, which documents the
+ * options and result in full.
  * @see https://api.qualtrics.com/bab13356ac724-create-transaction-contacts-import
  */
 export const startContactsImport: ActionFactory<

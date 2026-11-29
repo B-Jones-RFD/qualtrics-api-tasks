@@ -111,9 +111,12 @@ async function collectPages<T>(
 // ---------------------------------------------------------------------------
 
 /**
- * Get Next Page of Distributions
+ * Fetches the distributions page a previous result's `nextPage` points at.
  *
  * Follows the `nextPage` link from {@link listDistributions}.
+ * Standalone form of {@link Connection.getNextDistributionsPage}, which documents the
+ * options and result in full.
+ * @see https://api.qualtrics.com/234bb6b16cf6d-list-distributions
  */
 export const getNextDistributionsPage = nextPageFactory<Distribution>(
   'getNextDistributionsPage',
@@ -121,11 +124,14 @@ export const getNextDistributionsPage = nextPageFactory<Distribution>(
 )
 
 /**
- * Iterate Distributions
+ * Iterates the distributions list one page at a time.
  *
  * Yields one {@link PagedResponse} result per request until Qualtrics reports
  * no more pages, `maxPages` is reached, or a page fails (the failure is
  * yielded, then iteration ends). Never throws.
+ * Standalone form of {@link Connection.iterateDistributions}, which documents the
+ * options and result in full.
+ * @see https://api.qualtrics.com/234bb6b16cf6d-list-distributions
  */
 export const iterateDistributions: (
   ...args: Parameters<typeof listDistributions>
@@ -147,10 +153,12 @@ export const iterateDistributions: (
   }
 
 /**
- * List All Distributions
+ * Collects every page from {@link listDistributions} into one array.
  *
- * Collects every page from {@link listDistributions} into one array. A failed
- * page fails the whole call.
+ * A failed page fails the whole call.
+ * Standalone form of {@link Connection.listAllDistributions}, which documents the
+ * options and result in full.
+ * @see https://api.qualtrics.com/234bb6b16cf6d-list-distributions
  */
 export const listAllDistributions: ActionFactory<
   ListAllOptions<ListDistributionsOptions>,
@@ -168,9 +176,12 @@ export const listAllDistributions: ActionFactory<
 // ---------------------------------------------------------------------------
 
 /**
- * Get Next Page of Library Messages
+ * Fetches the library messages page a previous result's `nextPage` points at.
  *
  * Follows the `nextPage` link from {@link listLibraryMessages}.
+ * Standalone form of {@link Connection.getNextLibraryMessagesPage}, which documents the
+ * options and result in full.
+ * @see https://api.qualtrics.com/1d60a66b340fa-list-library-messages
  */
 export const getNextLibraryMessagesPage = nextPageFactory<LibraryMessage>(
   'getNextLibraryMessagesPage',
@@ -178,10 +189,13 @@ export const getNextLibraryMessagesPage = nextPageFactory<LibraryMessage>(
 )
 
 /**
- * Iterate Library Messages
+ * Iterates a library's messages one page at a time.
  *
  * Yields one {@link PagedResponse} result per request until Qualtrics reports
  * no more pages, `maxPages` is reached, or a page fails. Never throws.
+ * Standalone form of {@link Connection.iterateLibraryMessages}, which documents the
+ * options and result in full.
+ * @see https://api.qualtrics.com/1d60a66b340fa-list-library-messages
  */
 export const iterateLibraryMessages: (
   ...args: Parameters<typeof listLibraryMessages>
@@ -203,10 +217,12 @@ export const iterateLibraryMessages: (
   }
 
 /**
- * List All Library Messages
+ * Collects every page from {@link listLibraryMessages} into one array.
  *
- * Collects every page from {@link listLibraryMessages} into one array. A
- * failed page fails the whole call.
+ * A failed page fails the whole call.
+ * Standalone form of {@link Connection.listAllLibraryMessages}, which documents the
+ * options and result in full.
+ * @see https://api.qualtrics.com/1d60a66b340fa-list-library-messages
  */
 export const listAllLibraryMessages: ActionFactory<
   ListAllOptions<ListLibraryMessagesOptions>,

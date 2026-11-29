@@ -45,11 +45,12 @@ export const requestBearerToken: ActionFactory<
     })
 
 /**
- * Get Bearer Token
+ * Requests an OAuth client-credentials access token and resolves to the token.
  *
- * Implements OAuth Authentication (Client Credentials). Returns the access
- * token. To let the connection manage the token for you, pass the same
- * credentials as `ConnectionOptions.oauth` instead.
+ * To let the connection manage the token for you, pass the same credentials
+ * as `ConnectionOptions.oauth` instead.
+ * Standalone form of {@link Connection.getBearerToken}, which documents the
+ * options and result in full.
  * @see https://api.qualtrics.com/9398592961ced-o-auth-authentication-client-credentials
  */
 export const getBearerToken: ActionFactory<GetBearerTokenOptions, string> =
