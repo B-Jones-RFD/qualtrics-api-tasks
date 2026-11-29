@@ -1,4 +1,4 @@
-import type { Failure, FailureCode, QualtricsError } from './types'
+import type { Failure, FailureCode, QualtricsError } from './types.js'
 
 /**
  * Thrown by the internal transport when Qualtrics answers with a non-2xx

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { createConnection } from '../src'
-import { validateConnectionOptions } from '../src/createConnection'
+import { createConnection } from '../src/index.js'
+import { validateConnectionOptions } from '../src/createConnection.js'
 
 describe('createConnection', () => {
   it('binds every action without performing I/O', () => {

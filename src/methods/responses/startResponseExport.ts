@@ -2,12 +2,12 @@ import type {
   ActionFactory,
   StartResponseExportOptions,
   StartResponseExportResponse,
-} from '../../types'
-import { toFailure } from '../../errors'
-import { segment } from '../../utils'
-import { safeParseStartFileExportResponse } from '../../utils/parsers'
-import { execute } from '../../qualtrics'
-import { createConnectionContext } from '../../context'
+} from '../../types.js'
+import { toFailure } from '../../errors.js'
+import { segment } from '../../utils/index.js'
+import { safeParseStartFileExportResponse } from '../../utils/parsers.js'
+import { execute } from '../../qualtrics/index.js'
+import { createConnectionContext } from '../../context.js'
 
 /**
  * Start Response Export

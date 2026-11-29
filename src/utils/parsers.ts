@@ -9,8 +9,8 @@ import type {
   StartContactsImportResponse,
   StartResponseExportResponse,
   WhoAmI,
-} from '../types'
-import { success, failure } from './index'
+} from '../types.js'
+import { success, failure } from './index.js'
 
 type Rec = Record<string, unknown>
 

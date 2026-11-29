@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { createConnection } from '../src'
+import { createConnection } from '../src/index.js'
 
 const counts = {
   contacts: { count: { added: 2, updated: 0, failed: 0 } },

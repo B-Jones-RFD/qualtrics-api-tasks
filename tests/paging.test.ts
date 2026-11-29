@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { createConnection } from '../src'
+import { createConnection } from '../src/index.js'
 
 const base = 'https://ca1.qualtrics.com/API/v3/distributions'
 

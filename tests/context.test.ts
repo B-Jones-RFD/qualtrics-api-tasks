@@ -3,7 +3,7 @@ import {
   createConnection,
   createConnectionContext,
   getDistribution,
-} from '../src'
+} from '../src/index.js'
 
 type Call = { url: string; auth: string | null; body?: string }
 

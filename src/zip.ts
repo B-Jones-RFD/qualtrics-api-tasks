@@ -1,6 +1,6 @@
 import { inflateRawSync } from 'node:zlib'
-import type { Result } from './types'
-import { failure, success } from './utils'
+import type { Result } from './types.js'
+import { failure, success } from './utils/index.js'
 
 const EOCD_SIGNATURE = 0x06054b50
 const CENTRAL_SIGNATURE = 0x02014b50

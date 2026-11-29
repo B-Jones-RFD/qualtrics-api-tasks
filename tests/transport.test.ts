@@ -1,13 +1,16 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { execute } from '../src/qualtrics'
-import { QualtricsApiError } from '../src/errors'
-import { isFailedStatus, segment } from '../src/utils'
-import { safeParseFile } from '../src/utils/parsers'
+import { execute } from '../src/qualtrics/index.js'
+import { QualtricsApiError } from '../src/errors.js'
+import { isFailedStatus, segment } from '../src/utils/index.js'
+import { safeParseFile } from '../src/utils/parsers.js'
 
 const connectionOptions = { datacenterId: 'ca1', apiToken: 'api' }
 
+// @types/node has no global BodyInit (a DOM type), so take it from Response.
+type ResponseBody = ConstructorParameters<typeof Response>[0]
+
 const stubFetch = (
-  body: BodyInit | null,
+  body: ResponseBody,
   init: ResponseInit & { headers?: Record<string, string> } = {}
 ) => {
   const fetchMock = vi.fn(async () => new Response(body, init))

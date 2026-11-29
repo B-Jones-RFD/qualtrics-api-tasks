@@ -2,13 +2,13 @@ import type {
   ActionFactory,
   DistributionOptions,
   DistributionResult,
-} from '../../types'
-import { toFailure } from '../../errors'
-import { createMailingList } from '../createMailingList'
-import { importContacts } from '../contacts/importContacts'
-import { createDistribution } from './createDistribution'
-import { createReminder } from './createReminder'
-import { createConnectionContext } from '../../context'
+} from '../../types.js'
+import { toFailure } from '../../errors.js'
+import { createMailingList } from '../createMailingList.js'
+import { importContacts } from '../contacts/importContacts.js'
+import { createDistribution } from './createDistribution.js'
+import { createReminder } from './createReminder.js'
+import { createConnectionContext } from '../../context.js'
 
 /**
  * Distribute Surveys

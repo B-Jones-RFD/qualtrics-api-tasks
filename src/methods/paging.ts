@@ -10,18 +10,18 @@ import type {
   PagedResponse,
   RequestOptions,
   Result,
-} from '../types'
-import { toFailure } from '../errors'
-import { withRetry } from '../retry'
-import { createConnectionContext } from '../context'
-import { failure, success } from '../utils'
-import { execute } from '../qualtrics'
+} from '../types.js'
+import { toFailure } from '../errors.js'
+import { withRetry } from '../retry.js'
+import { createConnectionContext } from '../context.js'
+import { failure, success } from '../utils/index.js'
+import { execute } from '../qualtrics/index.js'
 import {
   safeParseListDistributions,
   safeParseListLibraryMessages,
-} from '../utils/parsers'
-import { listDistributions } from './distributions/listDistributions'
-import { listLibraryMessages } from './listLibraryMessages'
+} from '../utils/parsers.js'
+import { listDistributions } from './distributions/listDistributions.js'
+import { listLibraryMessages } from './listLibraryMessages.js'
 
 type PageParser<T> = (response: unknown) => Result<PagedResponse<T>>
 

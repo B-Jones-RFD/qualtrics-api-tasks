@@ -3,13 +3,13 @@ import type {
   LibraryMessage,
   ListLibraryMessagesOptions,
   PagedResponse,
-} from '../types'
-import { toFailure } from '../errors'
-import { segment } from '../utils'
-import { safeParseListLibraryMessages } from '../utils/parsers'
-import { execute } from '../qualtrics'
-import { createConnectionContext } from '../context'
-import { withRetry } from '../retry'
+} from '../types.js'
+import { toFailure } from '../errors.js'
+import { segment } from '../utils/index.js'
+import { safeParseListLibraryMessages } from '../utils/parsers.js'
+import { execute } from '../qualtrics/index.js'
+import { createConnectionContext } from '../context.js'
+import { withRetry } from '../retry.js'
 
 /**
  * List Library Messages

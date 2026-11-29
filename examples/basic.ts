@@ -1,9 +1,14 @@
 /**
- * Usage examples. Not part of the published package; type-checked by
- * `pnpm lint` so they stay in sync with the API.
+ * Usage examples. Not part of the published package. `pnpm lint` type-checks
+ * them so they stay in step with the API, and each runs with
+ * `node examples/<name>.ts` after `pnpm run build`. Import the package by name
+ * (`@b-jones-rfd/qualtrics-api-tasks`), as a caller would.
  */
-import { createConnection, exportResponses } from '../src'
-import type { ConnectionOptions } from '../src'
+import {
+  createConnection,
+  exportResponses,
+} from '@b-jones-rfd/qualtrics-api-tasks'
+import type { ConnectionOptions } from '@b-jones-rfd/qualtrics-api-tasks'
 
 const connectionOptions: ConnectionOptions = {
   datacenterId: 'ca1',

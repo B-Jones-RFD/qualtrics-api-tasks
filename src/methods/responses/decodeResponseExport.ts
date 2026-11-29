@@ -1,6 +1,6 @@
-import type { ResponseExportData, ResponseFormat, Result } from '../../types'
-import { failure, success } from '../../utils'
-import { readZip } from '../../zip'
+import type { ResponseExportData, ResponseFormat, Result } from '../../types.js'
+import { failure, success } from '../../utils/index.js'
+import { readZip } from '../../zip.js'
 
 // A zip archive starts with a local file header, or — when it has no
 // entries — directly with the end-of-central-directory record.

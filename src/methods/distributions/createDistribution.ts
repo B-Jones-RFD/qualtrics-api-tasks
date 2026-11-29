@@ -1,8 +1,8 @@
-import type { ActionFactory, CreateDistributionOptions } from '../../types'
-import { toFailure } from '../../errors'
-import { safeParseCreateDistributionResponse } from '../../utils/parsers'
-import { execute } from '../../qualtrics'
-import { createConnectionContext } from '../../context'
+import type { ActionFactory, CreateDistributionOptions } from '../../types.js'
+import { toFailure } from '../../errors.js'
+import { safeParseCreateDistributionResponse } from '../../utils/parsers.js'
+import { execute } from '../../qualtrics/index.js'
+import { createConnectionContext } from '../../context.js'
 
 /**
  * Create Distribution

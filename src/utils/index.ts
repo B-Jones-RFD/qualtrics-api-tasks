@@ -1,4 +1,4 @@
-import type { Failure, FailureCode, Success } from '../types'
+import type { Failure, FailureCode, Success } from '../types.js'
 
 export function success<T>(data: T): Success<T> {
   return {

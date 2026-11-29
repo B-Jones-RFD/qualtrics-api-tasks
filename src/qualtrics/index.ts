@@ -2,8 +2,8 @@ import type {
   ConnectionContext,
   ConnectionOptions,
   RequestOptions,
-} from '../types'
-import { ManagedTokenError, QualtricsApiError } from '../errors'
+} from '../types.js'
+import { ManagedTokenError, QualtricsApiError } from '../errors.js'
 
 const DEFAULT_TIMEOUT_MS = 30 * 1000
 

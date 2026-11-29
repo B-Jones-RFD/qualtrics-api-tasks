@@ -1,4 +1,4 @@
-import type { PollOptions } from '../types'
+import type { PollOptions } from '../types.js'
 
 export const DEFAULT_POLL_INTERVAL_MS = 1000
 export const DEFAULT_POLL_MAX_ATTEMPTS = 300

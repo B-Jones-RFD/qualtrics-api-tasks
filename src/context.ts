@@ -3,9 +3,9 @@ import type {
   ConnectionOptions,
   Result,
   TokenCache,
-} from './types'
-import { requestBearerToken } from './methods/getBearerToken'
-import { success } from './utils'
+} from './types.js'
+import { requestBearerToken } from './methods/getBearerToken.js'
+import { success } from './utils/index.js'
 
 /** Refresh the token this long before Qualtrics says it expires. */
 const REFRESH_MARGIN_MS = 60_000

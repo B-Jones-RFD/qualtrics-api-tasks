@@ -1,9 +1,9 @@
-import type { ActionFactory, CreateReminderOptions } from '../../types'
-import { toFailure } from '../../errors'
-import { segment } from '../../utils'
-import { safeParseCreateReminderResponse } from '../../utils/parsers'
-import { execute } from '../../qualtrics'
-import { createConnectionContext } from '../../context'
+import type { ActionFactory, CreateReminderOptions } from '../../types.js'
+import { toFailure } from '../../errors.js'
+import { segment } from '../../utils/index.js'
+import { safeParseCreateReminderResponse } from '../../utils/parsers.js'
+import { execute } from '../../qualtrics/index.js'
+import { createConnectionContext } from '../../context.js'
 
 /**
  * Create Reminder

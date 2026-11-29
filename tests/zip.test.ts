@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { readZip } from '../src/zip'
-import { decodeResponseExport } from '../src/methods/responses/decodeResponseExport'
-import { makeZip } from './test-utils'
+import { readZip } from '../src/zip.js'
+import { decodeResponseExport } from '../src/methods/responses/decodeResponseExport.js'
+import { makeZip } from './test-utils.js'
 
 describe('readZip', () => {
   it('reads deflated and stored entries', () => {

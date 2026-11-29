@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { createConnection } from '../src'
-import { makeZip } from './test-utils'
+import { createConnection } from '../src/index.js'
+import { makeZip } from './test-utils.js'
 
 /** Fake export pipeline: start → progress (N polls) → zipped CSV file. */
 function stubExport(

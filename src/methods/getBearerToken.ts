@@ -2,11 +2,11 @@ import type {
   ActionFactory,
   BearerTokenResponse,
   GetBearerTokenOptions,
-} from '../types'
-import { toFailure } from '../errors'
-import { withRetry } from '../retry'
-import { safeParseOAuthToken } from '../utils/parsers'
-import { execute } from '../qualtrics'
+} from '../types.js'
+import { toFailure } from '../errors.js'
+import { withRetry } from '../retry.js'
+import { safeParseOAuthToken } from '../utils/parsers.js'
+import { execute } from '../qualtrics/index.js'
 
 /**
  * Requests an OAuth client-credentials token and returns it with its

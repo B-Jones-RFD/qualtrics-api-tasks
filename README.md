@@ -9,7 +9,7 @@ Typed, dependency-free helpers for common [Qualtrics API](https://api.qualtrics.
 
 ## Requirements
 
-- Node.js 20 or later (uses the built-in `fetch`; no runtime dependencies)
+- **Node.js 22.12 or later.** The package is ESM only; from 22.12, CommonJS projects can `require()` it too.
 - A Qualtrics [API token](https://api.qualtrics.com/2b4ffbd8af74e-api-key-authentication) or [OAuth client credentials](https://api.qualtrics.com/9398592961ced-o-auth-authentication-client-credentials), and your datacenter id (e.g. `ca1`)
 
 ## Installation
@@ -708,6 +708,12 @@ Exported for callers who compose their own workflows; everything else in `src` i
 | `decodeResponseExport(file, format)`     | Unzips and decodes a downloaded export ([Response exports](#response-exports)).                                 |
 | `readZip(buffer)`                        | Minimal zip reader (`Result<ZipEntry[]>`) used by `decodeResponseExport`.                                       |
 | `QualtricsApiError`, `ManagedTokenError` | Error classes thrown inside the transport; exposed so `details` shapes can be reused. Actions never throw them. |
+
+## Migrating to 3.0
+
+- **Node.js 22.12 or later is required.** Node.js 20 and Node.js 22 before 22.12 are no longer supported.
+- **The package is ESM only.** `import` works as before. A CommonJS project can keep using `require('@b-jones-rfd/qualtrics-api-tasks')` on Node.js 22.12 or later, where Node loads ES modules from `require()`. Tooling that read the `require` condition or the `module` field now gets the ES module.
+- **The API is unchanged.** Every export, option and result type is the same as in 2.0.
 
 ## Migrating to 2.0
 

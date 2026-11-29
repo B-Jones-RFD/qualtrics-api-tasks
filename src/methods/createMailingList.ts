@@ -1,9 +1,9 @@
-import type { ActionFactory, CreateMailingListOptions } from '../types'
-import { toFailure } from '../errors'
-import { segment } from '../utils'
-import { safeParseCreateMailingListResponse } from '../utils/parsers'
-import { execute } from '../qualtrics'
-import { createConnectionContext } from '../context'
+import type { ActionFactory, CreateMailingListOptions } from '../types.js'
+import { toFailure } from '../errors.js'
+import { segment } from '../utils/index.js'
+import { safeParseCreateMailingListResponse } from '../utils/parsers.js'
+import { execute } from '../qualtrics/index.js'
+import { createConnectionContext } from '../context.js'
 
 /**
  * Create Mailing List

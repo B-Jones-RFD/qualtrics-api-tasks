@@ -1,23 +1,23 @@
-export { createDistribution } from './distributions/createDistribution'
-export { createMailingList } from './createMailingList'
-export { createReminder } from './distributions/createReminder'
-export { distributeSurveys } from './distributions/distributeSurveys'
+export { createDistribution } from './distributions/createDistribution.js'
+export { createMailingList } from './createMailingList.js'
+export { createReminder } from './distributions/createReminder.js'
+export { distributeSurveys } from './distributions/distributeSurveys.js'
 export {
   exportResponses,
   exportResponsesWithProgress,
-} from './responses/exportResponses'
-export { getBearerToken } from './getBearerToken'
-export { getContactsImportStatus } from './contacts/getContactsImportStatus'
-export { getDistribution } from './distributions/getDistribution'
-export { getResponseExportProgress } from './responses/getResponseExportProgress'
-export { getResponseExportFile } from './responses/getResponseExportFile'
-export { importContacts } from './contacts/importContacts'
-export { listDistributions } from './distributions/listDistributions'
-export { listLibraryMessages } from './listLibraryMessages'
-export { startContactsImport } from './contacts/startContactsImport'
-export { startResponseExport } from './responses/startResponseExport'
-export { testConnection } from './testConnection'
-export { decodeResponseExport } from './responses/decodeResponseExport'
+} from './responses/exportResponses.js'
+export { getBearerToken } from './getBearerToken.js'
+export { getContactsImportStatus } from './contacts/getContactsImportStatus.js'
+export { getDistribution } from './distributions/getDistribution.js'
+export { getResponseExportProgress } from './responses/getResponseExportProgress.js'
+export { getResponseExportFile } from './responses/getResponseExportFile.js'
+export { importContacts } from './contacts/importContacts.js'
+export { listDistributions } from './distributions/listDistributions.js'
+export { listLibraryMessages } from './listLibraryMessages.js'
+export { startContactsImport } from './contacts/startContactsImport.js'
+export { startResponseExport } from './responses/startResponseExport.js'
+export { testConnection } from './testConnection.js'
+export { decodeResponseExport } from './responses/decodeResponseExport.js'
 export {
   getNextDistributionsPage,
   getNextLibraryMessagesPage,
@@ -25,4 +25,4 @@ export {
   iterateLibraryMessages,
   listAllDistributions,
   listAllLibraryMessages,
-} from './paging'
+} from './paging.js'

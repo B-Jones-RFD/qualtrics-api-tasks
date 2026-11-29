@@ -2,13 +2,13 @@ import type {
   ActionFactory,
   ContactsImportSummaryResponse,
   ImportContactsOptions,
-} from '../../types'
-import { toFailure } from '../../errors'
-import { failure, isFailedStatus } from '../../utils'
-import { poll, resolvePoll } from '../../utils/poll'
-import { startContactsImport } from './startContactsImport'
-import { getContactsImportStatus } from './getContactsImportStatus'
-import { createConnectionContext } from '../../context'
+} from '../../types.js'
+import { toFailure } from '../../errors.js'
+import { failure, isFailedStatus } from '../../utils/index.js'
+import { poll, resolvePoll } from '../../utils/poll.js'
+import { startContactsImport } from './startContactsImport.js'
+import { getContactsImportStatus } from './getContactsImportStatus.js'
+import { createConnectionContext } from '../../context.js'
 
 /**
  * Import Contacts

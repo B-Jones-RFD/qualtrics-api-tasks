@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { success, failure } from '../src/utils'
+import { success, failure } from '../src/utils/index.js'
 import {
   safeParseWhoAmI,
   safeParseStartFileExportResponse,
@@ -12,7 +12,7 @@ import {
   safeParseListLibraryMessages,
   safeParseListDistributions,
   safeParseGetDistribution,
-} from '../src/utils/parsers'
+} from '../src/utils/parsers.js'
 
 describe('safeParseFileProgressResponse', () => {
   const fixture = {

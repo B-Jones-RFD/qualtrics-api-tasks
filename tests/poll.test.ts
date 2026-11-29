@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { poll, resolvePoll } from '../src/utils/poll'
+import { poll, resolvePoll } from '../src/utils/poll.js'
 
 afterEach(() => {
   vi.useRealTimers()

@@ -4,7 +4,7 @@ import {
   parseQualtricsError,
   parseRetryAfter,
   toFailure,
-} from '../src/errors'
+} from '../src/errors.js'
 
 describe('parseQualtricsError', () => {
   it('reads meta.error and requestId', () => {

@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { withRetry, isTransientFailure } from '../src/retry'
-import { createConnection } from '../src'
-import { failure, success } from '../src/utils'
-import type { Failure, Result } from '../src'
+import { withRetry, isTransientFailure } from '../src/retry.js'
+import { createConnection } from '../src/index.js'
+import { failure, success } from '../src/utils/index.js'
+import type { Failure, Result } from '../src/index.js'
 
 const http = (status: number, extra: Partial<Failure> = {}): Failure => ({
   success: false,

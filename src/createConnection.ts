@@ -1,6 +1,6 @@
-import type { ConnectionFactory, ConnectionOptions } from './types'
-import * as methods from './methods'
-import { createConnectionContext } from './context'
+import type { ConnectionFactory, ConnectionOptions } from './types.js'
+import * as methods from './methods/index.js'
+import { createConnectionContext } from './context.js'
 
 /**
  * Checks the shape of connection options and throws a `TypeError` describing

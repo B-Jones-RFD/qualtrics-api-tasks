@@ -2,12 +2,12 @@ import type {
   ActionFactory,
   StartContactsImportOptions,
   StartContactsImportResponse,
-} from '../../types'
-import { toFailure } from '../../errors'
-import { segment } from '../../utils'
-import { safeParseStartContactsImportResponse } from '../../utils/parsers'
-import { execute } from '../../qualtrics'
-import { createConnectionContext } from '../../context'
+} from '../../types.js'
+import { toFailure } from '../../errors.js'
+import { segment } from '../../utils/index.js'
+import { safeParseStartContactsImportResponse } from '../../utils/parsers.js'
+import { execute } from '../../qualtrics/index.js'
+import { createConnectionContext } from '../../context.js'
 
 /**
  * Start Contacts Import
