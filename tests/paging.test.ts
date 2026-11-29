@@ -91,6 +91,36 @@ describe('paging', () => {
     expect(bad.success).toBe(false)
   })
 
+  it('getNextDistributionsPage refuses a protocol-relative path that would leave the host', async () => {
+    const requested = stubPages()
+    const connection = createConnection({ datacenterId: 'ca1', apiToken: 'a' })
+    const res = await connection.getNextDistributionsPage({
+      nextPage:
+        'https://ca1.qualtrics.com//evil.example/API/v3/distributions?skipToken=x',
+    })
+    expect(res.success).toBe(false)
+    if (!res.success)
+      expect(res.error).toMatch(/^Error in getNextDistributionsPage:/)
+    expect(requested).toHaveLength(0)
+  })
+
+  it('listAllDistributions fails when a page links to a protocol-relative path', async () => {
+    const fetchMock = vi.fn(async () =>
+      Response.json({
+        result: {
+          elements: [{ id: 'd0' }],
+          nextPage:
+            'https://ca1.qualtrics.com//evil.example/API/v3/distributions?skipToken=x',
+        },
+      })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const connection = createConnection({ datacenterId: 'ca1', apiToken: 'a' })
+    const res = await connection.listAllDistributions(listOptions)
+    expect(res.success).toBe(false)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
   it('listAllLibraryMessages follows nextPage too', async () => {
     vi.stubGlobal(
       'fetch',

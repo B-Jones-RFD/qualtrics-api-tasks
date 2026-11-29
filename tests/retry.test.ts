@@ -162,4 +162,27 @@ describe('connection retry', () => {
     })
     expect(seen).toHaveLength(1)
   })
+
+  it('resolves with the failure when retryOn throws', async () => {
+    const fetchMock = vi.fn(async () => new Response('down', { status: 503 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const connection = createConnection({
+      datacenterId: 'ca1',
+      apiToken: 'api',
+      retry: {
+        retries: 2,
+        baseDelayMs: 0,
+        retryOn: () => {
+          throw new Error('caller bug')
+        },
+      },
+    })
+    const pending = connection.testConnection()
+    await expect(pending).resolves.toMatchObject({
+      success: false,
+      code: 'HTTP',
+      status: 503,
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
 })

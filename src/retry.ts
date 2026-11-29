@@ -39,7 +39,8 @@ function delay(ms: number, signal: AbortSignal | undefined): Promise<void> {
  * jitter — or after the server's `Retry-After` when it sent one (a wait
  * longer than `maxDelayMs` ends retrying instead). Resolves with the last
  * result; never throws. `ABORTED` failures and an aborted `signal` end
- * retrying immediately.
+ * retrying immediately. A `retryOn` that throws also ends retrying: the
+ * failure it was called with is returned unchanged.
  */
 export async function withRetry<T>(
   retry: RetryOptions | undefined,
@@ -57,7 +58,15 @@ export async function withRetry<T>(
   for (let n = 1; n <= retries; n++) {
     if (result.success) return result
     if (result.code === 'ABORTED' || signal?.aborted) return result
-    if (!shouldRetry(result, n)) return result
+    let again: boolean
+    try {
+      again = shouldRetry(result, n)
+    } catch {
+      // A throwing retryOn is the caller's bug; stop retrying rather than reject,
+      // since actions never reject.
+      return result
+    }
+    if (!again) return result
     let wait: number
     if (result.retryAfterMs !== undefined) {
       if (result.retryAfterMs > max) return result

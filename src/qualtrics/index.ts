@@ -113,10 +113,16 @@ async function send(config: ExecuteConfig, headers: Headers): Promise<unknown> {
   const request = config.request ?? {}
   const timeout =
     request.timeout ?? connectionOptions.timeout ?? DEFAULT_TIMEOUT_MS
-  const resource = new URL(
-    route,
+  const origin = new URL(
     `https://${connectionOptions.datacenterId}.qualtrics.com`
-  )
+  ).origin
+  const resource = new URL(route, origin)
+  // Routes are paths on the datacenter host. A path starting with '//' (as a
+  // nextPage link can carry) would resolve to another host, with the credentials.
+  if (resource.origin !== origin)
+    throw new Error(
+      `Refusing to send a request to '${resource.origin}'; expected '${origin}'`
+    )
 
   if (request.signal?.aborted) throw abortError(request.signal.reason)
 
