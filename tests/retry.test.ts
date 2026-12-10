@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { withRetry, isTransientFailure } from '../src/retry.js'
 import { createQualtricsConnection } from '../src/index.js'
 import { failure, success } from '../src/utils/index.js'
-import type { Failure, Result } from '../src/index.js'
+import type { Connection, Failure, Result, RetryOptions } from '../src/index.js'
 
 const http = (status: number, extra: Partial<Failure> = {}): Failure => ({
   success: false,
@@ -239,5 +239,199 @@ describe('connection retry', () => {
       status: 503,
     })
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('rate-limited writes', () => {
+  /**
+   * Answers each request with the next of `statuses` (the last repeats); a
+   * 2xx body fits every write's parser.
+   */
+  function stubWrites(statuses: number[], retryAfter = '0') {
+    let call = 0
+    const fetchMock = vi.fn(async () => {
+      const status = statuses[Math.min(call++, statuses.length - 1)]!
+      if (status >= 400)
+        return new Response('refused', {
+          status,
+          headers: { 'retry-after': retryAfter },
+        })
+      return Response.json({
+        result: {
+          id: 'ID_1',
+          distributionId: 'EMD_1',
+          progressId: 'p1',
+          percentComplete: 0,
+          contacts: [],
+          tracking: {},
+          status: 'queued',
+        },
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  const connectionWith = (retry: RetryOptions) =>
+    createQualtricsConnection({ datacenterId: 'ca1', apiToken: 'api', retry })
+
+  const date = new Date('2026-01-01T00:00:00Z')
+  const writes: Array<[string, (c: Connection) => Promise<Result<unknown>>]> = [
+    [
+      'createMailingList',
+      (c) => c.createMailingList({ directoryId: 'POOL_1', name: 'List' }),
+    ],
+    [
+      'startContactsImport',
+      (c) =>
+        c.startContactsImport({
+          directoryId: 'POOL_1',
+          mailingListId: 'CG_1',
+          contacts: [{ email: 'a@example.com' }],
+        }),
+    ],
+    ['startResponseExport', (c) => c.startResponseExport({ surveyId: 'SV_1' })],
+    [
+      'createDistribution',
+      (c) =>
+        c.createDistribution({
+          libraryId: 'UR_1',
+          messageId: 'MS_1',
+          mailingListId: 'CG_1',
+          fromEmail: 'a@example.com',
+          fromName: 'A',
+          subject: 'S',
+          surveyId: 'SV_1',
+          expirationDate: date,
+          type: 'Individual',
+          sendDate: date,
+        }),
+    ],
+    [
+      'createReminder',
+      (c) =>
+        c.createReminder({
+          distributionId: 'EMD_1',
+          libraryId: 'UR_1',
+          messageId: 'MS_2',
+          fromEmail: 'a@example.com',
+          fromName: 'A',
+          subject: 'R',
+          sendDate: date,
+        }),
+    ],
+  ]
+
+  it.each(writes)(
+    '%s is sent again after a 429 when retryRateLimitedWrites is set',
+    async (_name, write) => {
+      const fetchMock = stubWrites([429, 200])
+      const res = await write(
+        connectionWith({ retries: 2, retryRateLimitedWrites: true })
+      )
+      expect(res.success).toBe(true)
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    }
+  )
+
+  it.each(writes)(
+    '%s is sent once on a 429 without retryRateLimitedWrites',
+    async (_name, write) => {
+      const fetchMock = stubWrites([429, 200])
+      const res = await write(connectionWith({ retries: 2, baseDelayMs: 0 }))
+      expect(res).toMatchObject({ success: false, code: 'HTTP', status: 429 })
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it.each([500, 503])(
+    'does not retry a write that failed with %s',
+    async (status) => {
+      const fetchMock = stubWrites([status, 200])
+      const res = await connectionWith({
+        retries: 2,
+        baseDelayMs: 0,
+        retryRateLimitedWrites: true,
+      }).createMailingList({ directoryId: 'POOL_1', name: 'List' })
+      expect(res).toMatchObject({ success: false, code: 'HTTP', status })
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it('returns the 429 at once when Retry-After exceeds maxDelayMs', async () => {
+    const fetchMock = stubWrites([429, 200], '10')
+    const res = await connectionWith({
+      retries: 2,
+      maxDelayMs: 2000,
+      retryRateLimitedWrites: true,
+    }).createMailingList({ directoryId: 'POOL_1', name: 'List' })
+    expect(res).toMatchObject({
+      success: false,
+      code: 'HTTP',
+      status: 429,
+      retryAfterMs: 10_000,
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores a custom retryOn for writes', async () => {
+    const fetchMock = stubWrites([500, 200])
+    const retryOn = vi.fn(() => true)
+    const res = await connectionWith({
+      retries: 2,
+      baseDelayMs: 0,
+      retryOn,
+      retryRateLimitedWrites: true,
+    }).createMailingList({ directoryId: 'POOL_1', name: 'List' })
+    expect(res).toMatchObject({ success: false, code: 'HTTP', status: 500 })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(retryOn).not.toHaveBeenCalled()
+  })
+
+  it('retries a 429 inside a workflow without rerunning its earlier steps', async () => {
+    const seen: string[] = []
+    let starts = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: URL, init: RequestInit) => {
+        seen.push(`${init.method} ${url.pathname}`)
+        if (url.pathname.endsWith('/transactioncontacts') && ++starts === 1)
+          return new Response('slow down', {
+            status: 429,
+            headers: { 'retry-after': '0' },
+          })
+        if (url.pathname.endsWith('/transactioncontacts'))
+          return Response.json({
+            result: {
+              id: 'PGRS_1',
+              contacts: [],
+              tracking: {},
+              status: 'queued',
+            },
+          })
+        return Response.json({
+          result: {
+            percentComplete: 100,
+            status: 'complete',
+            contacts: { count: { added: 1, updated: 0, failed: 0 } },
+            transactions: { count: { created: 0 } },
+          },
+        })
+      })
+    )
+    const res = await connectionWith({
+      retries: 2,
+      retryRateLimitedWrites: true,
+    }).importContacts({
+      directoryId: 'POOL_1',
+      mailingListId: 'CG_1',
+      contacts: [{ email: 'a@example.com' }],
+    })
+    expect(res.success).toBe(true)
+    expect(seen).toStrictEqual([
+      'POST /API/v3/directories/POOL_1/mailinglists/CG_1/transactioncontacts',
+      'POST /API/v3/directories/POOL_1/mailinglists/CG_1/transactioncontacts',
+      'GET /API/v3/directories/POOL_1/mailinglists/CG_1/transactioncontacts/PGRS_1',
+    ])
   })
 })

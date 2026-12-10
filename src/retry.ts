@@ -95,3 +95,22 @@ export async function withRetry<T>(
   }
   return result
 }
+
+/** The one write failure that is safe to resend: Qualtrics refused the request before processing it. */
+const isRateLimited = (failure: Failure) =>
+  failure.code === 'HTTP' && failure.status === 429
+
+/**
+ * Runs a write's `attempt` once or, when `retry.retryRateLimitedWrites` is
+ * set, under {@link withRetry} with only HTTP 429 retried. The caller's
+ * `retryOn` never applies to writes: anything else may already have been
+ * processed, and resending it could duplicate it.
+ */
+export function withWriteRetry<T>(
+  retry: RetryOptions | undefined,
+  signal: AbortSignal | undefined,
+  attempt: () => Promise<Result<T>>
+): Promise<Result<T>> {
+  if (retry?.retryRateLimitedWrites !== true) return attempt()
+  return withRetry({ ...retry, retryOn: isRateLimited }, signal, attempt)
+}

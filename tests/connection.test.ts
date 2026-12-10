@@ -21,6 +21,9 @@ describe('createQualtricsConnection', () => {
     const connection = createQualtricsConnection({ datacenterId: 'ca1' })
     expect(typeof connection.testConnection).toBe('function')
     expect(typeof connection.exportResponses).toBe('function')
+    expect(typeof connection.getSurvey).toBe('function')
+    expect(typeof connection.exportResponsesFile).toBe('function')
+    expect(typeof connection.importContactsInBatches).toBe('function')
   })
 
   it('rejects malformed options', () => {
@@ -112,6 +115,17 @@ describe('validateConnectionOptions messages', () => {
     expect(
       messageFor({ datacenterId: 'ca1', retry: { retryOn: 'always' } })
     ).toBe("ConnectionOptions.retry.retryOn must be a function (got 'always')")
+  })
+
+  it('names retry.retryRateLimitedWrites and the value it got', () => {
+    expect(
+      messageFor({
+        datacenterId: 'ca1',
+        retry: { retryRateLimitedWrites: 'yes' },
+      })
+    ).toBe(
+      "ConnectionOptions.retry.retryRateLimitedWrites must be a boolean (got 'yes')"
+    )
   })
 
   it('names each retry number and the number it got', () => {

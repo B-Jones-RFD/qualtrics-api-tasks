@@ -49,6 +49,39 @@ describe('poll', () => {
     expect(fn).toHaveBeenCalledTimes(3)
   })
 
+  it('ends the wait as soon as the signal aborts and does not call fn again', async () => {
+    vi.useFakeTimers()
+    const controller = new AbortController()
+    const fn = vi.fn().mockResolvedValue('pending')
+    const pending = poll({
+      fn,
+      validate: () => false,
+      intervalMs: 60_000,
+      maxAttempts: 5,
+      signal: controller.signal,
+    })
+    await vi.advanceTimersByTimeAsync(10)
+    controller.abort()
+    await expect(pending).resolves.toBe('pending')
+    expect(fn).toHaveBeenCalledTimes(1)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('makes one attempt and no wait when the signal is already aborted', async () => {
+    vi.useFakeTimers()
+    const fn = vi.fn().mockResolvedValue('pending')
+    const result = await poll({
+      fn,
+      validate: () => false,
+      intervalMs: 60_000,
+      maxAttempts: 5,
+      signal: AbortSignal.abort(),
+    })
+    expect(result).toBe('pending')
+    expect(fn).toHaveBeenCalledTimes(1)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('rejects when fn throws', async () => {
     await expect(
       poll({

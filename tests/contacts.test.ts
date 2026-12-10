@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { createQualtricsConnection } from '../src/index.js'
+import {
+  createQualtricsConnection,
+  importContactsInBatches,
+} from '../src/index.js'
 
 const counts = {
   contacts: { count: { added: 2, updated: 0, failed: 0 } },
@@ -25,7 +28,7 @@ function stubImport(
   options: {
     polls?: number
     status?: string
-    invalidEmails?: string[]
+    invalidEmails?: unknown[]
     failAt?: Step
   } = {}
 ) {
@@ -164,6 +167,44 @@ describe('importContacts', () => {
     expect(res.success && res.data.invalidEmails).toStrictEqual([])
   })
 
+  it('returns invalid emails Qualtrics lists as { email } objects as strings', async () => {
+    stubImport({ invalidEmails: [{ email: 'bad@' }, 'worse@'] })
+    const connection = createQualtricsConnection({
+      datacenterId: 'ca1',
+      apiToken: 'a',
+    })
+    const res = await connection.importContacts(options)
+    expect(res.success && res.data.invalidEmails).toStrictEqual([
+      'bad@',
+      'worse@',
+    ])
+  })
+
+  it('fails with ABORTED at once when the signal aborts between status checks', async () => {
+    vi.useFakeTimers()
+    const { seen } = stubImport({ polls: 100 })
+    const connection = createQualtricsConnection({
+      datacenterId: 'ca1',
+      apiToken: 'a',
+    })
+    const controller = new AbortController()
+    const pending = connection.importContacts({
+      ...options,
+      signal: controller.signal,
+      poll: { intervalMs: 60_000 },
+    })
+    await vi.advanceTimersByTimeAsync(10)
+    controller.abort()
+    const res = await pending
+    expect(res).toStrictEqual({
+      success: false,
+      error:
+        'Error in importContacts: aborted while waiting for the import to finish',
+      code: 'ABORTED',
+    })
+    expect(seen.filter((s) => s.endsWith('/PGRS_1'))).toHaveLength(1)
+  })
+
   it('polls at the requested cadence and times out after maxAttempts', async () => {
     vi.useFakeTimers()
     const { seen } = stubImport({ polls: 10 })
@@ -219,6 +260,182 @@ describe('importContacts', () => {
     expect(seen).toStrictEqual([
       'POST /API/v3/directories/POOL_1/mailinglists/CG_1/transactioncontacts',
     ])
+  })
+})
+
+/**
+ * Fake import endpoints that tell the imports apart: the nth start is
+ * `PGRS_n`, its status reports as many contacts added as that start sent and
+ * one invalid email. `failStart` makes that start answer 400; `failJob`
+ * makes that import report `failed`.
+ */
+function stubBatches(options: { failStart?: number; failJob?: number } = {}) {
+  const seen: string[] = []
+  const sizes: number[] = []
+  const metas: unknown[] = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: URL, init: RequestInit) => {
+      const path = url.pathname
+      if (path.endsWith('/transactioncontacts')) {
+        const n = sizes.length + 1
+        const body = JSON.parse(init.body as string) as {
+          contacts: unknown[]
+          transactionMeta?: unknown
+        }
+        sizes.push(body.contacts.length)
+        metas.push(body.transactionMeta)
+        seen.push(`start ${n}`)
+        if (options.failStart === n) return badRequest('bad contacts')
+        return Response.json(
+          {
+            result: {
+              id: `PGRS_${n}`,
+              contacts: [],
+              tracking: {},
+              status: 'queued',
+            },
+          },
+          { status: 202 }
+        )
+      }
+      const match = /\/transactioncontacts\/PGRS_(\d+)$/.exec(path)
+      if (match) {
+        const n = Number(match[1])
+        seen.push(`status ${n}`)
+        return Response.json({
+          result: {
+            percentComplete: 100,
+            status: options.failJob === n ? 'failed' : 'complete',
+            contacts: { count: { added: sizes[n - 1], updated: n, failed: 0 } },
+            transactions: { count: { created: 1 } },
+            invalidEmails: [`bad${n}@`],
+          },
+        })
+      }
+      return new Response('not found', { status: 404 })
+    })
+  )
+  return { seen, sizes, metas }
+}
+
+const manyContacts = (count: number) =>
+  Array.from({ length: count }, (_, i) => ({ email: `c${i}@example.com` }))
+
+describe('importContactsInBatches', () => {
+  const connectionOptions = { datacenterId: 'ca1', apiToken: 'a' }
+  const transactionMeta = { fields: ['visit'], batchId: 'BT_1' }
+
+  it('imports each batch in order, waiting for each, and sums the results', async () => {
+    const { seen, sizes, metas } = stubBatches()
+    const res = await importContactsInBatches(connectionOptions)({
+      ...options,
+      contacts: manyContacts(12_000),
+      transactionMeta,
+      batchSize: 5000,
+    })
+    expect(seen).toStrictEqual([
+      'start 1',
+      'status 1',
+      'start 2',
+      'status 2',
+      'start 3',
+      'status 3',
+    ])
+    expect(sizes).toStrictEqual([5000, 5000, 2000])
+    expect(metas).toStrictEqual([
+      transactionMeta,
+      transactionMeta,
+      transactionMeta,
+    ])
+    expect(res.success).toBe(true)
+    if (!res.success) return
+    expect(res.data.imports).toHaveLength(3)
+    expect(res.data.contacts).toStrictEqual({
+      count: { added: 12_000, updated: 6, failed: 0 },
+    })
+    expect(res.data.transactions).toStrictEqual({ count: { created: 3 } })
+    expect(res.data.invalidEmails).toStrictEqual(['bad1@', 'bad2@', 'bad3@'])
+  })
+
+  it('sends 10 000 contacts as one import when batchSize is omitted', async () => {
+    const { sizes } = stubBatches()
+    const res = await importContactsInBatches(connectionOptions)({
+      ...options,
+      contacts: manyContacts(10_000),
+    })
+    expect(res.success).toBe(true)
+    expect(sizes).toStrictEqual([10_000])
+  })
+
+  it('stops at a failed start and names the batch', async () => {
+    const { seen } = stubBatches({ failStart: 2 })
+    const res = await importContactsInBatches(connectionOptions)({
+      ...options,
+      contacts: manyContacts(12_000),
+      batchSize: 5000,
+    })
+    expect(res).toStrictEqual({
+      success: false,
+      error:
+        'Error in importContactsInBatches: batch 2 of 3: HTTP 400: X: bad contacts',
+      code: 'HTTP',
+      status: 400,
+      details: { errorCode: 'X', errorMessage: 'bad contacts' },
+    })
+    expect(seen).toStrictEqual(['start 1', 'status 1', 'start 2'])
+  })
+
+  it('stops at a failed import job and names the batch', async () => {
+    const { seen } = stubBatches({ failJob: 2 })
+    const res = await importContactsInBatches(connectionOptions)({
+      ...options,
+      contacts: manyContacts(12_000),
+      batchSize: 5000,
+    })
+    expect(res).toStrictEqual({
+      success: false,
+      error:
+        "Error in importContactsInBatches: batch 2 of 3: import failed with status 'failed'",
+      code: 'JOB_FAILED',
+    })
+    expect(seen).toStrictEqual(['start 1', 'status 1', 'start 2', 'status 2'])
+  })
+
+  it.each([0, 10_001, 2.5, '5'])(
+    'refuses a batchSize of %s before any request',
+    async (batchSize) => {
+      const { seen } = stubBatches()
+      const res = await importContactsInBatches(connectionOptions)({
+        ...options,
+        batchSize: batchSize as number,
+      })
+      expect(res.success).toBe(false)
+      if (res.success) return
+      expect(res.code).toBe('UNKNOWN')
+      expect(res.error).toBe(
+        `Error in importContactsInBatches: batchSize must be an integer from 1 to 10000 (got ${batchSize})`
+      )
+      expect(seen).toStrictEqual([])
+    }
+  )
+
+  it('resolves to zero counts without a request when there are no contacts', async () => {
+    const { seen } = stubBatches()
+    const res = await importContactsInBatches(connectionOptions)({
+      ...options,
+      contacts: [],
+    })
+    expect(res).toStrictEqual({
+      success: true,
+      data: {
+        imports: [],
+        contacts: { count: { added: 0, updated: 0, failed: 0 } },
+        transactions: { count: { created: 0 } },
+        invalidEmails: [],
+      },
+    })
+    expect(seen).toStrictEqual([])
   })
 })
 

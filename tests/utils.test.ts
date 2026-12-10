@@ -12,6 +12,7 @@ import {
   safeParseListLibraryMessages,
   safeParseListDistributions,
   safeParseGetDistribution,
+  safeParseSurvey,
 } from '../src/utils/parsers.js'
 
 describe('safeParseFileProgressResponse', () => {
@@ -295,6 +296,79 @@ describe('safeParseContactImportStatus', () => {
       failure(
         'Contacts Import Status Response: percentComplete must be a number (got string)'
       )
+    )
+  })
+  it('passes invalid emails given as strings through', () => {
+    const res = { result: { ...fixture.result, invalidEmails: ['a@', 'b@'] } }
+    expect(safeParseContactsImportStatus(res)).toStrictEqual(
+      success({ ...fixture.result, invalidEmails: ['a@', 'b@'] })
+    )
+  })
+
+  it('turns invalid emails given as { email } objects into strings', () => {
+    const res = {
+      result: {
+        ...fixture.result,
+        invalidEmails: [{ email: 'a@' }, { email: 'b@', reason: 'x' }],
+      },
+    }
+    expect(safeParseContactsImportStatus(res)).toStrictEqual(
+      success({ ...fixture.result, invalidEmails: ['a@', 'b@'] })
+    )
+  })
+
+  it('drops invalid-email entries that carry no address', () => {
+    const res = {
+      result: {
+        ...fixture.result,
+        invalidEmails: ['a@', 42, null, { email: 7 }, {}, { email: 'b@' }],
+      },
+    }
+    expect(safeParseContactsImportStatus(res)).toStrictEqual(
+      success({ ...fixture.result, invalidEmails: ['a@', 'b@'] })
+    )
+  })
+
+  it('leaves invalidEmails out when Qualtrics sent none', () => {
+    const parsed = safeParseContactsImportStatus(fixture)
+    expect(parsed.success && 'invalidEmails' in parsed.data).toBe(false)
+  })
+
+  it('fails with PARSE when invalidEmails is not an array', () => {
+    const res = { result: { ...fixture.result, invalidEmails: 'a@' } }
+    expect(safeParseContactsImportStatus(res)).toStrictEqual(
+      failure(
+        'Contacts Import Status Response: invalidEmails must be a array (got string)'
+      )
+    )
+  })
+})
+
+describe('safeParseSurvey', () => {
+  const fixture = {
+    result: {
+      id: 'SV_1',
+      name: 'Staff survey',
+      ownerId: 'UR_1',
+      isActive: true,
+      questions: {},
+    },
+  }
+
+  it('returns the result with its id and name', () => {
+    expect(safeParseSurvey(fixture)).toStrictEqual(success(fixture.result))
+  })
+
+  it('fails with PARSE when name is missing', () => {
+    const res = { result: { id: 'SV_1' } }
+    expect(safeParseSurvey(res)).toStrictEqual(
+      failure('Get Survey response: name must be a string (got undefined)')
+    )
+  })
+
+  it('fails with PARSE without the result envelope', () => {
+    expect(safeParseSurvey({ id: 'SV_1', name: 'x' })).toStrictEqual(
+      failure('Unable to parse Get Survey response')
     )
   })
 })

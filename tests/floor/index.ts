@@ -47,6 +47,7 @@ export async function floor(): Promise<string[]> {
     maxDelayMs: 1000,
     retryOn: (failure: pkg.Failure, attempt: number) =>
       attempt < 3 && pkg.isTransientFailure(failure),
+    retryRateLimitedWrites: true,
   }
   const options: pkg.ConnectionOptions = {
     datacenterId: process.env.QUALTRICS_DATACENTER_ID ?? 'ca1',
@@ -134,6 +135,20 @@ export async function floor(): Promise<string[]> {
   const imported: pkg.Result<pkg.ContactsImportSummaryResponse> =
     await pkg.importContacts(options)(importOptions)
   results.push(imported)
+  const batchOptions: pkg.ImportContactsInBatchesOptions = {
+    ...importOptions,
+    batchSize: 5000,
+  }
+  const batched: pkg.Result<pkg.ContactsImportBatchesResponse> =
+    await pkg.importContactsInBatches(options, context)(batchOptions)
+  results.push(batched)
+  if (batched.success) {
+    const summaries: pkg.ContactsImportSummaryResponse[] = batched.data.imports
+    const added: number = batched.data.contacts.count.added
+    const invalid: string[] = batched.data.invalidEmails
+    results.push({ success: true, data: [summaries.length, added, invalid] })
+  }
+  results.push(await connection.importContactsInBatches(batchOptions))
 
   // --- Mailing lists and messages ----------------------------------------
 
@@ -347,6 +362,39 @@ export async function floor(): Promise<string[]> {
   const withProgress: pkg.Result<pkg.ResponseExportResult> =
     await pkg.exportResponsesWithProgress(options, context)(exportOptions)
   results.push(withProgress)
+  const exportedFile: pkg.Result<pkg.ResponseExportFileResult> =
+    await pkg.exportResponsesFile(options, context)(exportOptions)
+  results.push(exportedFile)
+  if (exportedFile.success) {
+    const bytes: Buffer = exportedFile.data.file
+    const finalProgress: pkg.FileProgressResponse = exportedFile.data.progress
+    results.push({ success: true, data: [bytes.length, finalProgress.fileId] })
+  }
+  results.push(await connection.exportResponsesFile(exportOptions))
+
+  // --- Surveys ------------------------------------------------------------
+
+  const surveyOptions: pkg.GetSurveyOptions = { ...request, surveyId }
+  const survey: pkg.Result<pkg.Survey> = await pkg.getSurvey(
+    options,
+    context
+  )(surveyOptions)
+  results.push(survey)
+  if (survey.success) {
+    const name: string = survey.data.name
+    const active: boolean | undefined = survey.data.isActive
+    results.push({ success: true, data: [name, active] })
+  }
+  type SurveyWithQuestions = pkg.Survey & {
+    questions: Record<string, unknown>
+  }
+  const typed: pkg.Result<SurveyWithQuestions> =
+    await connection.getSurvey<SurveyWithQuestions>(surveyOptions)
+  if (typed.success)
+    results.push({ success: true, data: Object.keys(typed.data.questions) })
+  const defaulted: pkg.Result<pkg.Survey> =
+    await connection.getSurvey(surveyOptions)
+  results.push(defaulted)
 
   // --- Zip, retry and errors ----------------------------------------------
 

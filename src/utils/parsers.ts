@@ -9,6 +9,7 @@ import type {
   Result,
   StartContactsImportResponse,
   StartResponseExportResponse,
+  Survey,
   WhoAmI,
 } from '../types.js'
 import { success, failure } from './index.js'
@@ -134,11 +135,45 @@ export function safeParseStartContactsImportResponse(
 export function safeParseContactsImportStatus(
   response: unknown
 ): Result<ContactsImportStatusResponse> {
-  return parseEnvelope(response, 'Contacts Import Status Response', {
+  const parsed = parseEnvelope<
+    Omit<ContactsImportStatusResponse, 'invalidEmails'> & {
+      invalidEmails?: unknown
+    }
+  >(response, 'Contacts Import Status Response', {
     percentComplete: 'number',
     status: 'string',
     contacts: 'object',
     transactions: 'object',
+  })
+  if (!parsed.success) return parsed
+  const { invalidEmails, ...rest } = parsed.data
+  if (invalidEmails === undefined) return success(rest)
+  if (!Array.isArray(invalidEmails))
+    return failure(
+      `Contacts Import Status Response: invalidEmails must be a array (got ${invalidEmails === null ? 'null' : typeof invalidEmails})`
+    )
+  return success({ ...rest, invalidEmails: emailsOf(invalidEmails) })
+}
+
+/**
+ * Qualtrics has been seen to list invalid emails both as plain strings and
+ * as `{ email }` objects, so both become the address text. Anything else
+ * carries no address and is dropped.
+ */
+function emailsOf(entries: unknown[]): string[] {
+  const emails: string[] = []
+  for (const entry of entries) {
+    if (typeof entry === 'string') emails.push(entry)
+    else if (isRecord(entry) && typeof entry.email === 'string')
+      emails.push(entry.email)
+  }
+  return emails
+}
+
+export function safeParseSurvey(response: unknown): Result<Survey> {
+  return parseEnvelope(response, 'Get Survey response', {
+    id: 'string',
+    name: 'string',
   })
 }
 

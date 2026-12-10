@@ -4,6 +4,7 @@ import type {
   ConnectionOptions,
   ExportResponsesOptions,
   ResponseExportData,
+  ResponseExportFileResult,
   ResponseExportResult,
   Result,
 } from '../../types.js'
@@ -16,13 +17,17 @@ import { getResponseExportFile } from './getResponseExportFile.js'
 import { getResponseExportProgress } from './getResponseExportProgress.js'
 import { decodeResponseExport } from './decodeResponseExport.js'
 
-/** Shared implementation of the export workflows; `action` names the caller in failures. */
-async function runExport(
+/**
+ * Start, poll and download, shared by every export workflow: resolves to the
+ * file as downloaded and the completed progress record. `action` names the
+ * caller in failures.
+ */
+async function downloadExport(
   action: string,
   connectionOptions: ConnectionOptions,
   context: ConnectionContext,
   { poll: pollOptions, ...exportOptions }: ExportResponsesOptions
-): Promise<Result<ResponseExportResult>> {
+): Promise<Result<ResponseExportFileResult>> {
   try {
     const { surveyId, bearerToken, timeout, signal } = exportOptions
     const request = { bearerToken, timeout, signal }
@@ -46,6 +51,7 @@ async function runExport(
         isFailedStatus(res.data.status),
       intervalMs,
       maxAttempts,
+      signal,
     })
     if (!progressResponse.success) return progressResponse
     const progress = progressResponse.data
@@ -66,7 +72,13 @@ async function runExport(
         }
       return failed
     }
-    if (progress.status !== 'complete' || typeof progress.fileId !== 'string')
+    const fileId = progress.status === 'complete' ? progress.fileId : null
+    if (fileId === null && signal?.aborted)
+      return failure(
+        `Error in ${action}: aborted while waiting for the export to finish`,
+        'ABORTED'
+      )
+    if (fileId === null)
       return failure(
         `Error in ${action}: export did not complete within ${
           (intervalMs * maxAttempts) / 1000
@@ -82,16 +94,33 @@ async function runExport(
       context
     )({
       surveyId,
-      fileId: progress.fileId,
+      fileId,
       ...request,
     })
     if (!file.success) return file
+    return { success: true, data: { file: file.data, progress } }
+  } catch (error) {
+    return toFailure(action, error)
+  }
+}
 
-    // Step 4
-    const decoded = decodeResponseExport(
-      file.data,
-      exportOptions.format ?? 'csv'
-    )
+/** The decoding export workflows: download, then unzip and decode the file. */
+async function runExport(
+  action: string,
+  connectionOptions: ConnectionOptions,
+  context: ConnectionContext,
+  options: ExportResponsesOptions
+): Promise<Result<ResponseExportResult>> {
+  const downloaded = await downloadExport(
+    action,
+    connectionOptions,
+    context,
+    options
+  )
+  if (!downloaded.success) return downloaded
+  try {
+    const { file, progress } = downloaded.data
+    const decoded = decodeResponseExport(file, options.format ?? 'csv')
     if (!decoded.success)
       return { ...decoded, error: `Error in ${action}: ${decoded.error}` }
     return { success: true, data: { data: decoded.data, progress } }
@@ -108,8 +137,8 @@ async function runExport(
  * decodes it. The data is the export's contents — a UTF-8 string for
  * `csv`/`tsv`/`json`/`ndjson`/`xml` and a `Buffer` for `spss` — whether or
  * not Qualtrics compressed it. Use {@link exportResponsesWithProgress} to
- * also receive the `continuationToken`, or the three-step actions for the
- * raw bytes.
+ * also receive the `continuationToken`, or {@link exportResponsesFile} for
+ * the file as downloaded.
  * Standalone form of {@link Connection.exportResponses}, which documents the
  * options and result in full.
  * @see https://api.qualtrics.com/u9e5lh4172v0v-survey-response-export-guide
@@ -152,3 +181,22 @@ export const exportResponsesWithProgress: ActionFactory<
       context,
       options
     )
+
+/**
+ * Exports a survey's responses end to end and resolves to the file exactly
+ * as Qualtrics sent it, with the final progress record.
+ *
+ * Runs the same start, poll and download as {@link exportResponses} but does
+ * not unzip or decode: `file` is a zip archive unless the export was started
+ * with `compress: false`. Use it to store the export untouched.
+ * Standalone form of {@link Connection.exportResponsesFile}, which documents
+ * the options and result in full.
+ * @see https://api.qualtrics.com/u9e5lh4172v0v-survey-response-export-guide
+ */
+export const exportResponsesFile: ActionFactory<
+  ExportResponsesOptions,
+  ResponseExportFileResult
+> =
+  (connectionOptions, context = createConnectionContext(connectionOptions)) =>
+  (options) =>
+    downloadExport('exportResponsesFile', connectionOptions, context, options)

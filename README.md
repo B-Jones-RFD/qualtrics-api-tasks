@@ -71,13 +71,13 @@ const connection: Connection = createQualtricsConnection({
 })
 ```
 
-| Option         | Type           | Required | Default | Description                                   |
-| -------------- | -------------- | -------- | ------- | --------------------------------------------- |
-| `datacenterId` | `string`       | Yes      |         | Datacenter id, e.g. `'ca1'`                   |
-| `apiToken`     | `string`       | No       |         | API token, sent as `X-API-TOKEN`              |
-| `oauth`        | `OAuthOptions` | No       |         | Client credentials for a managed bearer token |
-| `timeout`      | `number`       | No       | `30000` | Per-request timeout, ms                       |
-| `retry`        | `RetryOptions` | No       |         | Retry transient read failures                 |
+| Option         | Type           | Required | Default | Description                                                               |
+| -------------- | -------------- | -------- | ------- | ------------------------------------------------------------------------- |
+| `datacenterId` | `string`       | Yes      |         | Datacenter id, e.g. `'ca1'`                                               |
+| `apiToken`     | `string`       | No       |         | API token, sent as `X-API-TOKEN`                                          |
+| `oauth`        | `OAuthOptions` | No       |         | Client credentials for a managed bearer token                             |
+| `timeout`      | `number`       | No       | `30000` | Per-request timeout, ms                                                   |
+| `retry`        | `RetryOptions` | No       |         | Retry transient read failures, and opt in to retrying rate-limited writes |
 
 ### Standalone actions
 
@@ -188,15 +188,26 @@ If the token cannot be obtained, the action fails with the token request's `code
 
 ### Retrying transient failures
 
-Set `retry` to retry read actions that fail with `NETWORK`, `TIMEOUT`, or HTTP 429/502/503/504. Writes (`create*`, `start*`) are never retried; the composite workflows (`exportResponses`, `importContacts`, `distributeSurveys`) retry only their read steps. The OAuth token request (`getBearerToken` and the managed token) counts as a read and is retried too.
+Set `retry` to retry read actions that fail with `NETWORK`, `TIMEOUT`, or HTTP 429/502/503/504. The OAuth token request (`getBearerToken` and the managed token) counts as a read and is retried too.
+
+Writes (`createMailingList`, `startContactsImport`, `startResponseExport`, `createDistribution`, `createReminder`) are not retried unless you set `retryRateLimitedWrites: true`, and then only when Qualtrics answers HTTP 429 (too many requests). A 429 means Qualtrics refused the request before processing it, so sending it again cannot create a duplicate. Any other write failure is returned at once, whatever `retryOn` says: the write may already have been processed. The workflows (`importContacts`, `importContactsInBatches`, `distributeSurveys` and the three export workflows) retry each step the same way, so a 429 resends only the step that was refused.
 
 ```ts
 type RetryOptions = {
   retries?: number // after the first attempt; default 2
   baseDelayMs?: number // default 200
   maxDelayMs?: number // default 5000
-  retryOn?: (failure: Failure, attempt: number) => boolean // default isTransientFailure
+  retryOn?: (failure: Failure, attempt: number) => boolean // reads only; default isTransientFailure
+  retryRateLimitedWrites?: boolean // also retry writes refused with HTTP 429; default false
 }
+```
+
+```ts
+const connection = createQualtricsConnection({
+  datacenterId: 'ca1',
+  apiToken: process.env.QUALTRICS_API_TOKEN,
+  retry: { retries: 3, maxDelayMs: 30_000, retryRateLimitedWrites: true },
+})
 ```
 
 Delays use exponential backoff with full jitter. When Qualtrics sends `Retry-After` (its rate limiter does on 429), that wait is used instead; if it exceeds `maxDelayMs` the failure is returned immediately with `retryAfterMs` set. An aborted `signal` ends retrying.
@@ -222,7 +233,7 @@ const res = await connection.exportResponses({
 })
 ```
 
-The composite workflows (`exportResponses`, `importContacts`, `distributeSurveys`) pass these on to every step they run.
+The workflows (`exportResponses`, `exportResponsesWithProgress`, `exportResponsesFile`, `importContacts`, `importContactsInBatches`, `distributeSurveys`) pass these on to every step they run. Aborting `signal` while a workflow waits between status checks ends it at once with `ABORTED`.
 
 ### Paging
 
@@ -277,9 +288,49 @@ const first = await connection.exportResponsesWithProgress({
 if (first.success) saveToken(first.data.progress.continuationToken)
 ```
 
-Both workflows, and `importContacts` / `distributeSurveys`, accept `poll: { intervalMs, maxAttempts }` to change the one-second / five-minute polling defaults for that call.
+`exportResponsesFile` runs the same workflow without decoding and resolves to `{ file, progress }`: `file` is the `Buffer` exactly as Qualtrics sent it, a zip archive unless you pass `compress: false`. Use it to store the export untouched; decode it later, if you want, with the exported `decodeResponseExport(file, format)`.
 
-For the raw file, run the three steps yourself (`startResponseExport`, `getResponseExportProgress`, `getResponseExportFile`) and, if you want, decode it with the exported `decodeResponseExport(file, format)`.
+```ts
+const res = await connection.exportResponsesFile({ surveyId, format: 'csv' })
+if (res.success) await writeFile('responses.zip', res.data.file)
+```
+
+The export workflows, `importContacts`, `importContactsInBatches` and `distributeSurveys` accept `poll: { intervalMs, maxAttempts }` to change the one-second / five-minute polling defaults for that call.
+
+To run the steps yourself, use `startResponseExport`, `getResponseExportProgress` and `getResponseExportFile`.
+
+### Contact imports
+
+`importContacts` runs one Qualtrics [transaction-contacts import](https://api.qualtrics.com/bab13356ac724-create-transaction-contacts-import) — start, then poll until it completes — and resolves to its final status: added, updated and failed counts, transactions created, and the invalid emails that were skipped. One import takes at most 10 000 contacts and 5 MB.
+
+`importContactsInBatches` takes any number of contacts and runs one import per batch of `batchSize` (default 10 000), in order, each finishing before the next starts. It resolves to each batch's status in `imports`, with the counts summed and every batch's invalid emails. Lower `batchSize` when 10 000 of your contacts would pass 5 MB.
+
+```ts
+const res = await connection.importContactsInBatches({
+  directoryId,
+  mailingListId,
+  contacts, // e.g. 12 000 contacts: three imports of 5 000, 5 000 and 2 000
+  batchSize: 5000,
+})
+if (res.success) console.log(res.data.contacts.count.added)
+else console.error(res.error) // "Error in importContactsInBatches: batch 2 of 3: …"
+```
+
+The first failed batch ends the run. Its failure is returned with its code, status and details, and `batch n of m` in `error`; later batches are not started. Earlier batches stay imported in Qualtrics, so to finish the job, rerun with the contacts from the failed batch's first one (index `(n - 1) * batchSize`) onward.
+
+### Surveys
+
+`getSurvey` reads one survey: its name, owner and status, typed as `Survey`. Qualtrics returns more (questions, blocks, flow); pass your own type to read it. An unknown id is an `HTTP` failure with `status` 404.
+
+```ts
+const res = await connection.getSurvey({ surveyId })
+if (res.success) console.log(res.data.name)
+else if (res.code === 'HTTP' && res.status === 404)
+  console.log('No such survey')
+
+type SurveyWithQuestions = Survey & { questions: Record<string, unknown> }
+const full = await connection.getSurvey<SurveyWithQuestions>({ surveyId })
+```
 
 ## API
 
@@ -299,6 +350,7 @@ Each action is a method on the connection and a standalone factory of the same n
 | Action                    | Required options                           | `data`                          |
 | ------------------------- | ------------------------------------------ | ------------------------------- |
 | `importContacts`          | `directoryId`, `mailingListId`, `contacts` | `ContactsImportSummaryResponse` |
+| `importContactsInBatches` | `directoryId`, `mailingListId`, `contacts` | `ContactsImportBatchesResponse` |
 | `startContactsImport`     | `directoryId`, `mailingListId`, `contacts` | `StartContactsImportResponse`   |
 | `getContactsImportStatus` | `directoryId`, `importId`, `mailingListId` | `ContactsImportStatusResponse`  |
 
@@ -321,9 +373,16 @@ Each action is a method on the connection and a standalone factory of the same n
 | ----------------------------- | ------------------------------ | ----------------------------- |
 | `exportResponses`             | `surveyId`                     | `ResponseExportData`          |
 | `exportResponsesWithProgress` | `surveyId`                     | `ResponseExportResult`        |
+| `exportResponsesFile`         | `surveyId`                     | `ResponseExportFileResult`    |
 | `startResponseExport`         | `surveyId`                     | `StartResponseExportResponse` |
 | `getResponseExportProgress`   | `surveyId`, `exportProgressId` | `FileProgressResponse`        |
 | `getResponseExportFile`       | `surveyId`, `fileId`           | `Buffer`                      |
+
+### Surveys
+
+| Action      | Required options | `data`                                |
+| ----------- | ---------------- | ------------------------------------- |
+| `getSurvey` | `surveyId`       | `Survey`, or the type you pass as `T` |
 
 ### Mailing lists
 
@@ -353,7 +412,7 @@ Exported for callers who compose their own workflows; everything else in `src` i
 | Export                                   | Purpose                                                                                                         |
 | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | `createConnectionContext(options)`       | One managed-token cache to share between standalone actions ([Managed OAuth](#managed-oauth)).                  |
-| `withRetry(retry, signal, attempt)`      | The retry loop the read actions use; wrap your own `() => Promise<Result<T>>` in it.                            |
+| `withRetry(retry, signal, attempt)`      | The retry loop the read actions use; wrap your own read `() => Promise<Result<T>>` in it.                       |
 | `isTransientFailure(failure)`            | Default `retryOn` predicate: `NETWORK`, `TIMEOUT`, HTTP 429/502/503/504.                                        |
 | `decodeResponseExport(file, format)`     | Unzips and decodes a downloaded export ([Response exports](#response-exports)).                                 |
 | `readZip(buffer)`                        | Minimal zip reader (`Result<ZipEntry[]>`) used by `decodeResponseExport`.                                       |

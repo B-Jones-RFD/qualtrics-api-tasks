@@ -8,6 +8,7 @@ import { segment } from '../../utils/index.js'
 import { safeParseStartContactsImportResponse } from '../../utils/parsers.js'
 import { execute } from '../../qualtrics/index.js'
 import { createConnectionContext } from '../../context.js'
+import { withWriteRetry } from '../../retry.js'
 
 /**
  * Starts a transaction contacts import.
@@ -28,19 +29,20 @@ export const startContactsImport: ActionFactory<
     contacts,
     transactionMeta,
     ...request
-  }) => {
-    try {
-      const response = await execute({
-        connectionOptions,
-        context,
-        request,
-        route: `/API/v3/directories/${segment(directoryId)}/mailinglists/${segment(
-          mailingListId
-        )}/transactioncontacts`,
-        body: JSON.stringify({ transactionMeta, contacts }),
-      })
-      return safeParseStartContactsImportResponse(response)
-    } catch (error) {
-      return toFailure('startContactsImport', error)
-    }
-  }
+  }) =>
+    withWriteRetry(connectionOptions.retry, request.signal, async () => {
+      try {
+        const response = await execute({
+          connectionOptions,
+          context,
+          request,
+          route: `/API/v3/directories/${segment(directoryId)}/mailinglists/${segment(
+            mailingListId
+          )}/transactioncontacts`,
+          body: JSON.stringify({ transactionMeta, contacts }),
+        })
+        return safeParseStartContactsImportResponse(response)
+      } catch (error) {
+        return toFailure('startContactsImport', error)
+      }
+    })

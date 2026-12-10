@@ -3,6 +3,7 @@ import { toFailure } from '../../errors.js'
 import { safeParseCreateDistributionResponse } from '../../utils/parsers.js'
 import { execute } from '../../qualtrics/index.js'
 import { createConnectionContext } from '../../context.js'
+import { withWriteRetry } from '../../retry.js'
 
 /**
  * Creates a survey distribution and resolves to its id.
@@ -36,30 +37,31 @@ export const createDistribution: ActionFactory<
     embeddedData,
     sendDate,
     ...request
-  }) => {
-    try {
-      const body = JSON.stringify({
-        message: { libraryId, messageId, messageText },
-        recipients: {
-          mailingListId,
-          contactId,
-          transactionBatchId,
-          directoryId,
-        },
-        header: { fromEmail, replyToEmail, fromName, subject },
-        surveyLink: { surveyId, expirationDate, type },
-        embeddedData,
-        sendDate,
-      })
-      const response = await execute({
-        connectionOptions,
-        context,
-        request,
-        route: '/API/v3/distributions',
-        body,
-      })
-      return safeParseCreateDistributionResponse(response)
-    } catch (error) {
-      return toFailure('createDistribution', error)
-    }
-  }
+  }) =>
+    withWriteRetry(connectionOptions.retry, request.signal, async () => {
+      try {
+        const body = JSON.stringify({
+          message: { libraryId, messageId, messageText },
+          recipients: {
+            mailingListId,
+            contactId,
+            transactionBatchId,
+            directoryId,
+          },
+          header: { fromEmail, replyToEmail, fromName, subject },
+          surveyLink: { surveyId, expirationDate, type },
+          embeddedData,
+          sendDate,
+        })
+        const response = await execute({
+          connectionOptions,
+          context,
+          request,
+          route: '/API/v3/distributions',
+          body,
+        })
+        return safeParseCreateDistributionResponse(response)
+      } catch (error) {
+        return toFailure('createDistribution', error)
+      }
+    })

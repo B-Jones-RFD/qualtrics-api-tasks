@@ -4,11 +4,16 @@
  * `node examples/<name>.ts` after `pnpm run build`. Import the package by name
  * (`@b-jones-rfd/qualtrics-api-tasks`), as a caller would.
  */
+import { writeFile } from 'node:fs/promises'
 import {
   createQualtricsConnection,
   exportResponses,
 } from '@b-jones-rfd/qualtrics-api-tasks'
-import type { ConnectionOptions } from '@b-jones-rfd/qualtrics-api-tasks'
+import type {
+  Contact,
+  ConnectionOptions,
+  Survey,
+} from '@b-jones-rfd/qualtrics-api-tasks'
 
 const connectionOptions: ConnectionOptions = {
   datacenterId: 'ca1',
@@ -68,6 +73,31 @@ export async function exportSince(surveyId: string, token?: string) {
   }
 }
 
+// Survey lookup: the name of a survey, or undefined when the id is unknown
+export async function surveyName(surveyId: string) {
+  const res = await connection.getSurvey({ surveyId })
+  if (res.success) return res.data.name
+  if (res.code === 'HTTP' && res.status === 404) return undefined
+  throw new Error(res.error)
+}
+
+// Survey lookup with your own type for the fields Survey leaves out
+export async function questionIds(surveyId: string) {
+  const res = await connection.getSurvey<
+    Survey & { questions: Record<string, unknown> }
+  >({ surveyId })
+  if (!res.success) throw new Error(res.error)
+  return Object.keys(res.data.questions)
+}
+
+// Raw export: store the zip exactly as Qualtrics sent it
+export async function saveExport(surveyId: string, path: string) {
+  const res = await connection.exportResponsesFile({ surveyId, format: 'csv' })
+  if (!res.success) throw new Error(res.error)
+  await writeFile(path, res.data.file)
+  return res.data.progress.fileId
+}
+
 // Contacts import: the final status carries counts and invalid emails
 export async function addContacts(directoryId: string, mailingListId: string) {
   const res = await connection.importContacts({
@@ -77,6 +107,29 @@ export async function addContacts(directoryId: string, mailingListId: string) {
   })
   if (!res.success) throw new Error(res.error)
   return res.data.contacts.count
+}
+
+// Writes are retried on 429 (rate limited) too, when asked
+const rateLimitedConnection = createQualtricsConnection({
+  ...connectionOptions,
+  retry: { retries: 3, maxDelayMs: 30_000, retryRateLimitedWrites: true },
+})
+
+// Batched import: any number of contacts, one Qualtrics import per batch
+export async function addManyContacts(
+  directoryId: string,
+  mailingListId: string,
+  contacts: Contact[]
+) {
+  const res = await rateLimitedConnection.importContactsInBatches({
+    directoryId,
+    mailingListId,
+    contacts,
+    batchSize: 5000,
+  })
+  // A failed batch names itself ('batch 2 of 3'); earlier batches stay imported
+  if (!res.success) throw new Error(res.error)
+  return { ...res.data.contacts.count, invalidEmails: res.data.invalidEmails }
 }
 
 // Paging: every distribution sent this year, one page per request

@@ -4,6 +4,7 @@ import { segment } from '../utils/index.js'
 import { safeParseCreateMailingListResponse } from '../utils/parsers.js'
 import { execute } from '../qualtrics/index.js'
 import { createConnectionContext } from '../context.js'
+import { withWriteRetry } from '../retry.js'
 
 /**
  * Creates a mailing list in a directory and resolves to its id.
@@ -23,17 +24,18 @@ export const createMailingList: ActionFactory<
     ownerId,
     prioritizeListMetadata = false,
     ...request
-  }) => {
-    try {
-      const response = await execute({
-        connectionOptions,
-        context,
-        request,
-        route: `/API/v3/directories/${segment(directoryId)}/mailinglists`,
-        body: JSON.stringify({ name, ownerId, prioritizeListMetadata }),
-      })
-      return safeParseCreateMailingListResponse(response)
-    } catch (error) {
-      return toFailure('createMailingList', error)
-    }
-  }
+  }) =>
+    withWriteRetry(connectionOptions.retry, request.signal, async () => {
+      try {
+        const response = await execute({
+          connectionOptions,
+          context,
+          request,
+          route: `/API/v3/directories/${segment(directoryId)}/mailinglists`,
+          body: JSON.stringify({ name, ownerId, prioritizeListMetadata }),
+        })
+        return safeParseCreateMailingListResponse(response)
+      } catch (error) {
+        return toFailure('createMailingList', error)
+      }
+    })

@@ -4,6 +4,7 @@ import { segment } from '../../utils/index.js'
 import { safeParseCreateReminderResponse } from '../../utils/parsers.js'
 import { execute } from '../../qualtrics/index.js'
 import { createConnectionContext } from '../../context.js'
+import { withWriteRetry } from '../../retry.js'
 
 /**
  * Schedules a reminder for an existing distribution and resolves to its id.
@@ -25,23 +26,24 @@ export const createReminder: ActionFactory<CreateReminderOptions, string> =
     embeddedData,
     sendDate,
     ...request
-  }) => {
-    try {
-      const body = JSON.stringify({
-        message: { libraryId, messageId },
-        header: { fromEmail, replyToEmail, fromName, subject },
-        embeddedData,
-        sendDate,
-      })
-      const response = await execute({
-        connectionOptions,
-        context,
-        request,
-        route: `/API/v3/distributions/${segment(distributionId)}/reminders`,
-        body,
-      })
-      return safeParseCreateReminderResponse(response)
-    } catch (error) {
-      return toFailure('createReminder', error)
-    }
-  }
+  }) =>
+    withWriteRetry(connectionOptions.retry, request.signal, async () => {
+      try {
+        const body = JSON.stringify({
+          message: { libraryId, messageId },
+          header: { fromEmail, replyToEmail, fromName, subject },
+          embeddedData,
+          sendDate,
+        })
+        const response = await execute({
+          connectionOptions,
+          context,
+          request,
+          route: `/API/v3/distributions/${segment(distributionId)}/reminders`,
+          body,
+        })
+        return safeParseCreateReminderResponse(response)
+      } catch (error) {
+        return toFailure('createReminder', error)
+      }
+    })

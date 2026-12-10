@@ -37,27 +37,43 @@ type PollProps<TResult> = {
   intervalMs: number
   /** Upper bound on attempts; the last result is returned when it is reached. */
   maxAttempts: number
+  /** Ends the wait between attempts early; polling then stops. */
+  signal?: AbortSignal
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
+/** Waits `ms`, or less when `signal` aborts first. */
+function wait(ms: number, signal: AbortSignal | undefined): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) return resolve()
+    const timer = setTimeout(done, ms)
+    function done() {
+      signal?.removeEventListener('abort', done)
+      clearTimeout(timer)
+      resolve()
+    }
+    signal?.addEventListener('abort', done, { once: true })
+  })
 }
 
 /**
  * Calls `fn` until `validate` accepts its result or `maxAttempts` is reached,
- * waiting `intervalMs` between attempts. Resolves with the last result either
- * way, so the caller can inspect it; rejects only if `fn` throws.
+ * waiting `intervalMs` between attempts. An aborted `signal` ends the wait at
+ * once and polling stops without calling `fn` again. Resolves with the last
+ * result in every case, so the caller can inspect it (and check `signal`);
+ * rejects only if `fn` throws.
  */
 export async function poll<TResult>({
   fn,
   validate,
   intervalMs,
   maxAttempts,
+  signal,
 }: PollProps<TResult>): Promise<TResult> {
   const attempts = Math.max(1, maxAttempts)
   let result = await fn()
   for (let attempt = 1; attempt < attempts && !validate(result); attempt++) {
-    await sleep(intervalMs)
+    await wait(intervalMs, signal)
+    if (signal?.aborted) break
     result = await fn()
   }
   return result

@@ -99,8 +99,11 @@ export type OAuthOptions = {
 }
 
 /**
- * Opt-in retry for read actions. Writes (`create*`, `start*`) are never
- * retried automatically. Delays use exponential backoff with full jitter:
+ * Opt-in retry for read actions. Writes (`createMailingList`,
+ * `startContactsImport`, `startResponseExport`, `createDistribution`,
+ * `createReminder`) are retried only when `retryRateLimitedWrites` is set,
+ * and then only on HTTP 429.
+ * Delays use exponential backoff with full jitter:
  * `random(0, min(maxDelayMs, baseDelayMs * 2^attempt))`. When the server
  * sent `Retry-After`, that wait is used instead — or retrying stops if it
  * exceeds `maxDelayMs`.
@@ -112,8 +115,21 @@ export type RetryOptions = {
   baseDelayMs?: number
   /** Cap on a single delay in milliseconds (default 5000). */
   maxDelayMs?: number
-  /** Decides whether a failure is retried (default {@link isTransientFailure}). */
+  /**
+   * Decides whether a read's failure is retried (default
+   * {@link isTransientFailure}). Writes ignore it.
+   */
   retryOn?: (failure: Failure, attempt: number) => boolean
+  /**
+   * Also retry writes (`createMailingList`, `startContactsImport`,
+   * `startResponseExport`, `createDistribution`, `createReminder`, and the
+   * workflows built on them) when Qualtrics answers HTTP 429 (default
+   * `false`). A 429 means Qualtrics refused the request before processing
+   * it, so sending it again cannot create a duplicate. No other write failure is retried, whatever
+   * `retryOn` says. `retries`, the backoff, `Retry-After` and `maxDelayMs`
+   * apply as they do to reads.
+   */
+  retryRateLimitedWrites?: boolean
 }
 
 /**
@@ -135,7 +151,10 @@ export type ConnectionOptions = {
   oauth?: OAuthOptions
   /** Default request timeout in milliseconds (30 000 when omitted). */
   timeout?: number
-  /** Retry transient failures of read actions. Off when omitted. */
+  /**
+   * Retry transient failures of read actions, and with
+   * `retryRateLimitedWrites` writes refused with HTTP 429. Off when omitted.
+   */
   retry?: RetryOptions
 }
 
@@ -463,6 +482,26 @@ export type ImportContactsOptions = StartContactsImportOptions & {
   poll?: PollOptions
 }
 
+/**
+ * Options for {@link Connection.importContactsInBatches}: the import plus a
+ * batch size. The contacts are split, in order, into one Qualtrics import per
+ * batch.
+ */
+export type ImportContactsInBatchesOptions = ImportContactsOptions & {
+  /**
+   * Contacts per import, an integer from 1 to 10 000 (default 10 000, the
+   * most Qualtrics accepts in one import). Lower it when 10 000 contacts
+   * would pass the 5 MB limit of one import.
+   */
+  batchSize?: number
+}
+
+/** Options for {@link Connection.getSurvey}. */
+export type GetSurveyOptions = RequestOptions & {
+  /** Survey to read, `'SV_…'`. */
+  surveyId: string
+}
+
 /** Options for {@link Connection.getDistribution}. */
 export type GetDistributionOptions = RequestOptions & {
   /** Distribution to read. */
@@ -757,7 +796,7 @@ export type ContactsImportStatusResponse = {
       failed: number
     }
   }
-  /** Malformed addresses that were skipped. */
+  /** Malformed addresses that were skipped, each as the address text. */
   invalidEmails?: string[]
   /** Transaction counts so far. */
   transactions: {
@@ -774,6 +813,57 @@ export type ContactsImportStatusResponse = {
 export type ContactsImportSummaryResponse = ContactsImportStatusResponse & {
   /** Malformed addresses that were skipped; always present, empty when there were none. */
   invalidEmails: string[]
+}
+
+/**
+ * Final report of {@link Connection.importContactsInBatches}: each batch's
+ * summary, in order, and the totals across them.
+ */
+export type ContactsImportBatchesResponse = {
+  /** The final report of each batch's import, in the order they ran. */
+  imports: ContactsImportSummaryResponse[]
+  /** Contact counts summed across every batch. */
+  contacts: {
+    /** Contacts added, updated and failed. */
+    count: {
+      added: number
+      updated: number
+      failed: number
+    }
+  }
+  /** Transaction counts summed across every batch. */
+  transactions: {
+    /** Transactions created. */
+    count: {
+      created: number
+    }
+  }
+  /** Malformed addresses skipped by every batch, in batch order; empty when there were none. */
+  invalidEmails: string[]
+}
+
+/**
+ * A survey, as returned by {@link Connection.getSurvey}: the fields the
+ * package checks or documents. Qualtrics returns more (questions, blocks,
+ * flow, expiration and so on); pass your own type to `getSurvey<T>` to read
+ * them.
+ * @see https://api.qualtrics.com/73d7e07ec68b2-get-survey
+ */
+export type Survey = {
+  /** Survey id, `'SV_…'`. */
+  id: string
+  /** The survey's name. */
+  name: string
+  /** Id of the user who owns the survey, `'UR_…'`. */
+  ownerId?: string
+  /** Id of the Qualtrics organization (brand) the survey belongs to. */
+  organizationId?: string
+  /** Whether the survey is active (accepting responses). */
+  isActive?: boolean
+  /** When the survey was created, as an ISO 8601 string. */
+  creationDate?: string
+  /** When the survey was last modified, as an ISO 8601 string. */
+  lastModifiedDate?: string
 }
 
 /** Identity of the caller, as returned by `testConnection` (`/whoami`). */
@@ -812,6 +902,17 @@ export type DistributionResult = {
 export type ResponseExportResult = {
   /** The export's contents; see {@link ResponseExportData}. */
   data: ResponseExportData
+  /** The final progress response, carrying `fileId` and, when requested, `continuationToken`. */
+  progress: FileProgressResponse
+}
+
+/** Result of {@link Connection.exportResponsesFile}: the file as downloaded and the completed progress record. */
+export type ResponseExportFileResult = {
+  /**
+   * The export file's bytes exactly as Qualtrics sent them: a zip archive
+   * unless the export was started with `compress: false`.
+   */
+  file: Buffer
   /** The final progress response, carrying `fileId` and, when requested, `continuationToken`. */
   progress: FileProgressResponse
 }
@@ -856,6 +957,28 @@ export type Connection = {
    * @see https://api.qualtrics.com/1ac99fba8ca5b-contact-imports
    */
   importContacts: Action<ImportContactsOptions, ContactsImportSummaryResponse>
+
+  /**
+   * Imports any number of contacts as one Qualtrics import per batch of
+   * `batchSize` (default 10 000, the most one import takes), run in order:
+   * each batch is started and polled like {@link Connection.importContacts}
+   * before the next starts. Resolves to each batch's final status in
+   * `imports`, with the contact and transaction counts summed and every
+   * batch's invalid emails. An empty `contacts` resolves to zero counts
+   * without a request.
+   *
+   * The first failed batch ends the run: its failure is returned with its
+   * code, status and details unchanged and `batch n of m` in `error`, and
+   * later batches are not started. Earlier batches stay imported in
+   * Qualtrics: to finish, rerun with the contacts from the failed batch on.
+   * A `batchSize` that is not an integer from 1 to 10 000 is refused before
+   * any request with `UNKNOWN`.
+   * @see https://api.qualtrics.com/bab13356ac724-create-transaction-contacts-import
+   */
+  importContactsInBatches: Action<
+    ImportContactsInBatchesOptions,
+    ContactsImportBatchesResponse
+  >
 
   /**
    * Step 1 of a contacts import: creates the transaction-contacts import and returns its id.
@@ -977,8 +1100,8 @@ export type Connection = {
    * export's contents — a UTF-8 string for the text formats, a `Buffer` for
    * `spss` — whether or not Qualtrics compressed it. Fails with `JOB_FAILED` if
    * Qualtrics reports the export failed (the job's error code and message
-   * are in `details`) and `POLL_EXHAUSTED` if it does not finish in time. Use the three step actions
-   * below for the raw file.
+   * are in `details`) and `POLL_EXHAUSTED` if it does not finish in time. Use
+   * {@link Connection.exportResponsesFile} for the file as downloaded.
    * @see https://api.qualtrics.com/u9e5lh4172v0v-survey-response-export-guide
    */
   exportResponses: Action<ExportResponsesOptions, ResponseExportData>
@@ -996,6 +1119,18 @@ export type Connection = {
     ExportResponsesOptions,
     ResponseExportResult
   >
+
+  /**
+   * Same workflow as {@link Connection.exportResponses} without the decoding:
+   * resolves to the file exactly as Qualtrics sent it (a zip archive unless
+   * the export was started with `compress: false`) and the final progress
+   * record. Use it to store the export untouched. Fails as `exportResponses`
+   * does: `JOB_FAILED` with the job's error in `details`, `POLL_EXHAUSTED`,
+   * `ABORTED` when `signal` aborts while waiting, and a failed step's own
+   * failure as-is.
+   * @see https://api.qualtrics.com/u9e5lh4172v0v-survey-response-export-guide
+   */
+  exportResponsesFile: Action<ExportResponsesOptions, ResponseExportFileResult>
 
   /**
    * Step 1 of a response export: starts it and returns the `progressId`.
@@ -1022,6 +1157,19 @@ export type Connection = {
    * @see https://api.qualtrics.com/41296b6f2e828-get-response-export-file
    */
   getResponseExportFile: Action<GetResponseExportFileOptions, Buffer>
+
+  // --- Surveys ------------------------------------------------------------
+
+  /**
+   * Reads one survey: its name, owner and status. `data` is the survey as
+   * Qualtrics returns it, typed as {@link Survey} unless you pass your own
+   * type (`getSurvey<MySurvey>(…)`) for the fields it leaves out, such as
+   * questions and blocks. An unknown id is an `HTTP` failure with `status`
+   * 404; a response without a string `id` and `name` is `PARSE`. Retried
+   * under {@link ConnectionOptions.retry}.
+   * @see https://api.qualtrics.com/73d7e07ec68b2-get-survey
+   */
+  getSurvey: <T = Survey>(options: GetSurveyOptions) => Promise<Result<T>>
 }
 
 /** Signature of `createConnection`. */

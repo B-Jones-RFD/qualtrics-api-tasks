@@ -65,6 +65,13 @@ export function validateConnectionOptions(options: ConnectionOptions): void {
       throw new TypeError(
         `ConnectionOptions.retry.retryOn must be a function (got ${got(retry.retryOn)})`
       )
+    if (
+      retry.retryRateLimitedWrites !== undefined &&
+      typeof retry.retryRateLimitedWrites !== 'boolean'
+    )
+      throw new TypeError(
+        `ConnectionOptions.retry.retryRateLimitedWrites must be a boolean (got ${got(retry.retryRateLimitedWrites)})`
+      )
   }
   if (
     timeout !== undefined &&
@@ -106,6 +113,7 @@ export const createQualtricsConnection: ConnectionFactory = (options) => {
     createReminder: methods.createReminder(options, context),
     distributeSurveys: methods.distributeSurveys(options, context),
     exportResponses: methods.exportResponses(options, context),
+    exportResponsesFile: methods.exportResponsesFile(options, context),
     exportResponsesWithProgress: methods.exportResponsesWithProgress(
       options,
       context
@@ -113,6 +121,7 @@ export const createQualtricsConnection: ConnectionFactory = (options) => {
     getBearerToken: methods.getBearerToken(options),
     getContactsImportStatus: methods.getContactsImportStatus(options, context),
     getDistribution: methods.getDistribution(options, context),
+    getSurvey: methods.getSurvey(options, context),
     getNextDistributionsPage: methods.getNextDistributionsPage(
       options,
       context
@@ -131,6 +140,7 @@ export const createQualtricsConnection: ConnectionFactory = (options) => {
       context
     ),
     importContacts: methods.importContacts(options, context),
+    importContactsInBatches: methods.importContactsInBatches(options, context),
     listDistributions: methods.listDistributions(options, context),
     listLibraryMessages: methods.listLibraryMessages(options, context),
     startContactsImport: methods.startContactsImport(options, context),

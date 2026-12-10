@@ -52,6 +52,7 @@ export const importContacts: ActionFactory<
           isFailedStatus(res.data.status),
         intervalMs,
         maxAttempts,
+        signal,
       })
       if (!progressResponse.success) return progressResponse
       const status = progressResponse.data
@@ -59,6 +60,11 @@ export const importContacts: ActionFactory<
         return failure(
           `Error in importContacts: import failed with status '${status.status}'`,
           'JOB_FAILED'
+        )
+      if (status.percentComplete !== 100 && signal?.aborted)
+        return failure(
+          'Error in importContacts: aborted while waiting for the import to finish',
+          'ABORTED'
         )
       if (status.percentComplete !== 100)
         return failure(
