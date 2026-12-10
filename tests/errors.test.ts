@@ -5,6 +5,7 @@ import {
   parseRetryAfter,
   toFailure,
 } from '../src/errors.js'
+import { InvalidRequestError } from '../src/methods/callOptions.js'
 
 describe('parseQualtricsError', () => {
   it('reads meta.error and requestId', () => {
@@ -61,6 +62,16 @@ describe('toFailure', () => {
     expect(http.details).toStrictEqual({ errorCode: 'X', errorMessage: 'boom' })
     expect(http.retryAfterMs).toBe(1000)
     expect(http.error).toBe('Error in act: HTTP 500: X: boom')
+  })
+
+  it('classifies a refused call as INVALID_REQUEST', () => {
+    expect(
+      toFailure('act', new InvalidRequestError('timeout must be …'))
+    ).toStrictEqual({
+      success: false,
+      error: 'Error in act: timeout must be …',
+      code: 'INVALID_REQUEST',
+    })
   })
 
   it('classifies timeouts, aborts and network errors', () => {

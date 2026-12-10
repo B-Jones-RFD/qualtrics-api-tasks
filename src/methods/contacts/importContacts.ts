@@ -9,6 +9,7 @@ import { poll, resolvePoll } from '../../utils/poll.js'
 import { startContactsImport } from './startContactsImport.js'
 import { getContactsImportStatus } from './getContactsImportStatus.js'
 import { createConnectionContext } from '../../context.js'
+import { checkCallOptions, text } from '../callOptions.js'
 
 /**
  * Imports contacts end to end and resolves to the import's final status.
@@ -26,18 +27,24 @@ export const importContacts: ActionFactory<
   ContactsImportSummaryResponse
 > =
   (connectionOptions, context = createConnectionContext(connectionOptions)) =>
-  async ({ poll: pollOptions, ...importOptions }) => {
+  async (options) => {
     try {
-      const { directoryId, mailingListId, bearerToken, timeout, signal } =
-        importOptions
-      const request = { bearerToken, timeout, signal }
+      const { request, given } = checkCallOptions(options)
+      const directoryId = text(given, 'directoryId')
+      const mailingListId = text(given, 'mailingListId')
+      const {
+        contacts,
+        transactionMeta,
+        poll: pollOptions,
+      } = given as ImportContactsOptions
+      const { signal } = request
       const { intervalMs, maxAttempts } = resolvePoll(pollOptions)
 
       // Step 1
       const startResponse = await startContactsImport(
         connectionOptions,
         context
-      )(importOptions)
+      )({ directoryId, mailingListId, contacts, transactionMeta, ...request })
       if (!startResponse.success) return startResponse
       const importId = startResponse.data.id
 

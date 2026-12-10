@@ -6,11 +6,12 @@ import type {
   Survey,
 } from '../../types.js'
 import { toFailure } from '../../errors.js'
-import { segment } from '../../utils/index.js'
+import { inAction, segment } from '../../utils/index.js'
 import { safeParseSurvey } from '../../utils/parsers.js'
 import { execute } from '../../qualtrics/index.js'
 import { createConnectionContext } from '../../context.js'
 import { withRetry } from '../../retry.js'
+import { checkCallOptions, text } from '../callOptions.js'
 
 /**
  * Resolves to one survey by its id: its name, owner and status, and whatever
@@ -30,7 +31,8 @@ export const getSurvey =
   ) =>
   async <T = Survey>(options: GetSurveyOptions): Promise<Result<T>> => {
     try {
-      const { surveyId, ...request } = options
+      const { request, given } = checkCallOptions(options)
+      const surveyId = text(given, 'surveyId')
       return await withRetry(
         connectionOptions.retry,
         request.signal,
@@ -42,12 +44,12 @@ export const getSurvey =
               request,
               route: `/API/v3/surveys/${segment(surveyId)}`,
             })
-            const parsed = safeParseSurvey(response)
-            if (!parsed.success)
-              return { ...parsed, error: `Error in getSurvey: ${parsed.error}` }
             // The parser checks the fields Survey requires; a caller's own T
             // is trusted for the rest, as the JSDoc of Survey says.
-            return parsed as Result<unknown> as Result<T>
+            return inAction(
+              'getSurvey',
+              safeParseSurvey(response)
+            ) as Result<unknown> as Result<T>
           } catch (error) {
             return toFailure('getSurvey', error)
           }

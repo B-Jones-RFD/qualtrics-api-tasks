@@ -9,6 +9,16 @@ import { importContacts } from '../contacts/importContacts.js'
 import { createDistribution } from './createDistribution.js'
 import { createReminder } from './createReminder.js'
 import { createConnectionContext } from '../../context.js'
+import { checkCallOptions, text } from '../callOptions.js'
+
+/** Checked before the first request, so a missing one fails before a mailing list is created. */
+const REQUIRED_IDS = [
+  'directoryId',
+  'libraryId',
+  'distributionMessageId',
+  'reminderMessageId',
+  'surveyId',
+] as const
 
 /**
  * Distributes a survey end to end and resolves to every id it created.
@@ -24,13 +34,11 @@ export const distributeSurveys: ActionFactory<
   DistributionResult
 > =
   (connectionOptions, context = createConnectionContext(connectionOptions)) =>
-  async (options) => {
+  async (input) => {
     try {
-      const request = {
-        bearerToken: options.bearerToken,
-        timeout: options.timeout,
-        signal: options.signal,
-      }
+      const { request, given } = checkCallOptions(input)
+      for (const id of REQUIRED_IDS) text(given, id)
+      const options = given as DistributionOptions
 
       // Step 1: Create Mailing List
       const mailingList = await createMailingList(

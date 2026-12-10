@@ -6,7 +6,6 @@ describe('public API', () => {
     expect(Object.keys(pkg).sort()).toStrictEqual([
       'ManagedTokenError',
       'QualtricsApiError',
-      'createConnection',
       'createConnectionContext',
       'createDistribution',
       'createMailingList',

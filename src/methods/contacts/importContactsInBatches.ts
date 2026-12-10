@@ -4,8 +4,8 @@ import type {
   ImportContactsInBatchesOptions,
 } from '../../types.js'
 import { toFailure } from '../../errors.js'
-import { failure } from '../../utils/index.js'
 import { createConnectionContext } from '../../context.js'
+import { checkCallOptions, refuse, text } from '../callOptions.js'
 import { importContacts } from './importContacts.js'
 
 /** Qualtrics accepts at most 10 000 contacts in one transaction-contacts import. */
@@ -23,6 +23,8 @@ const withoutPrefix = (error: string) => error.replace(/^Error in [^:]+: /, '')
  * run and is returned with its batch number in `error` (`batch 2 of 3`);
  * later batches are not started, and earlier batches stay imported in
  * Qualtrics. An empty `contacts` resolves to zero counts without a request.
+ * A `batchSize` that is not an integer from 1 to 10 000 is refused with
+ * `INVALID_REQUEST` before any request.
  * Standalone form of {@link Connection.importContactsInBatches}, which
  * documents the options and result in full.
  * @see https://api.qualtrics.com/bab13356ac724-create-transaction-contacts-import
@@ -34,16 +36,28 @@ export const importContactsInBatches: ActionFactory<
   (connectionOptions, context = createConnectionContext(connectionOptions)) =>
   async (options) => {
     try {
-      const { batchSize = MAX_BATCH_SIZE, contacts, ...importOptions } = options
+      const { request, given } = checkCallOptions(options)
+      const directoryId = text(given, 'directoryId')
+      const mailingListId = text(given, 'mailingListId')
+      const {
+        batchSize = MAX_BATCH_SIZE,
+        contacts,
+        transactionMeta,
+        poll,
+      } = given as ImportContactsInBatchesOptions
       if (
         !Number.isInteger(batchSize) ||
         batchSize < 1 ||
         batchSize > MAX_BATCH_SIZE
       )
-        return failure(
-          `Error in importContactsInBatches: batchSize must be an integer from 1 to ${MAX_BATCH_SIZE} (got ${String(batchSize)})`,
-          'UNKNOWN'
-        )
+        refuse('batchSize', `an integer from 1 to ${MAX_BATCH_SIZE}`, batchSize)
+      const importOptions = {
+        directoryId,
+        mailingListId,
+        transactionMeta,
+        poll,
+        ...request,
+      }
 
       const batches: (typeof contacts)[] = []
       for (let start = 0; start < contacts.length; start += batchSize)

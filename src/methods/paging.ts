@@ -1,5 +1,7 @@
 import type {
   ActionFactory,
+  ConnectionContext,
+  ConnectionOptions,
   Distribution,
   GetNextPageOptions,
   LibraryMessage,
@@ -14,7 +16,7 @@ import type {
 import { toFailure } from '../errors.js'
 import { withRetry } from '../retry.js'
 import { createConnectionContext } from '../context.js'
-import { failure, success } from '../utils/index.js'
+import { inAction, success } from '../utils/index.js'
 import { execute } from '../qualtrics/index.js'
 import {
   safeParseListDistributions,
@@ -22,13 +24,21 @@ import {
 } from '../utils/parsers.js'
 import { listDistributions } from './distributions/listDistributions.js'
 import { listLibraryMessages } from './listLibraryMessages.js'
+import {
+  type CheckedCall,
+  InvalidRequestError,
+  checkCallOptions,
+  refuse,
+  text,
+} from './callOptions.js'
 
 type PageParser<T> = (response: unknown) => Result<PagedResponse<T>>
 
 /**
- * Fetches the page a previous result's `nextPage` points at. The link must
- * be on the connection's own datacenter host; anything else fails with
- * `UNKNOWN` without a request being made.
+ * Fetches the page a previous result's `nextPage` points at. A relative
+ * link is resolved against the connection's URL. The result must be an
+ * https URL on the connection's own datacenter host, without user info;
+ * anything else fails with `INVALID_REQUEST` without a request being made.
  */
 function nextPageFactory<T>(
   action: string,
@@ -38,35 +48,48 @@ function nextPageFactory<T>(
       connectionOptions,
       context = createConnectionContext(connectionOptions)
     ) =>
-    ({ nextPage, ...request }) =>
-      withRetry(connectionOptions.retry, request.signal, async () => {
+    async (options) => {
+      try {
+        const { request, given } = checkCallOptions(options)
+        const nextPage = text(given, 'nextPage')
+        // A relative link is resolved against the connection's own URL, then
+        // checked like an absolute one.
+        const origin = `https://${connectionOptions.datacenterId}.qualtrics.com`
+        let url: URL
         try {
-          let url: URL
-          try {
-            url = new URL(nextPage)
-          } catch {
-            return failure(
-              `Error in ${action}: nextPage is not a URL (got '${nextPage}')`,
-              'UNKNOWN'
-            )
-          }
-          const host = `${connectionOptions.datacenterId}.qualtrics.com`
-          if (url.protocol !== 'https:' || url.host.toLowerCase() !== host)
-            return failure(
-              `Error in ${action}: refusing to follow nextPage on '${url.host}'; expected '${host}'`,
-              'UNKNOWN'
-            )
-          const response = await execute({
-            connectionOptions,
-            context,
-            request,
-            route: url.pathname + url.search,
-          })
-          return parse(response)
-        } catch (error) {
-          return toFailure(action, error)
+          url = new URL(nextPage, origin)
+        } catch {
+          refuse('nextPage', 'a URL', nextPage)
         }
-      })
+        if (url.origin.toLowerCase() !== origin.toLowerCase())
+          throw new InvalidRequestError(
+            `refusing to follow nextPage on '${url.origin}'; expected '${origin}'`
+          )
+        if (url.username !== '' || url.password !== '')
+          throw new InvalidRequestError(
+            'refusing to follow a nextPage that carries user info'
+          )
+        return await withRetry(
+          connectionOptions.retry,
+          request.signal,
+          async () => {
+            try {
+              const response = await execute({
+                connectionOptions,
+                context,
+                request,
+                route: url.pathname + url.search,
+              })
+              return inAction(action, parse(response))
+            } catch (error) {
+              return toFailure(action, error)
+            }
+          }
+        )
+      } catch (error) {
+        return toFailure(action, error)
+      }
+    }
 }
 
 async function* iteratePages<T>(
@@ -84,6 +107,46 @@ async function* iteratePages<T>(
     yield page
     count++
   }
+}
+
+/**
+ * Checks a paged list's options, then iterates its pages. Bad options are
+ * yielded as one `INVALID_REQUEST` failure named for `action`, so iterating
+ * never throws.
+ */
+async function* checkedPages<TOptions, T>(
+  action: string,
+  input: unknown,
+  id: string,
+  first: (options: TOptions) => Promise<Result<PagedResponse<T>>>,
+  next: (options: GetNextPageOptions) => Promise<Result<PagedResponse<T>>>
+): AsyncGenerator<Result<PagedResponse<T>>, void, undefined> {
+  let checked: CheckedCall
+  try {
+    checked = checkCallOptions(input)
+    text(checked.given, id)
+    const { maxPages } = checked.given
+    if (
+      maxPages !== undefined &&
+      maxPages !== Infinity &&
+      !(
+        typeof maxPages === 'number' &&
+        Number.isInteger(maxPages) &&
+        maxPages >= 0
+      )
+    )
+      refuse('maxPages', 'a non-negative integer or Infinity', maxPages)
+  } catch (error) {
+    yield toFailure(action, error)
+    return
+  }
+  const { request, given } = checked
+  const { maxPages, ...listOptions } = given as ListAllOptions<RequestOptions>
+  yield* iteratePages(
+    () => first({ ...listOptions, ...request } as TOptions),
+    (nextPage) => next({ nextPage, ...request }),
+    maxPages
+  )
 }
 
 async function collectPages<T>(
@@ -137,20 +200,28 @@ export const iterateDistributions: (
   ...args: Parameters<typeof listDistributions>
 ) => PagedIterator<ListDistributionsOptions, Distribution> =
   (connectionOptions, context = createConnectionContext(connectionOptions)) =>
-  ({ maxPages, ...options }) => {
-    const first = listDistributions(connectionOptions, context)
-    const next = getNextDistributionsPage(connectionOptions, context)
-    const request: RequestOptions = {
-      bearerToken: options.bearerToken,
-      timeout: options.timeout,
-      signal: options.signal,
-    }
-    return iteratePages(
-      () => first(options),
-      (nextPage) => next({ nextPage, ...request }),
-      maxPages
+  (options) =>
+    distributionPages(
+      'iterateDistributions',
+      connectionOptions,
+      context,
+      options
     )
-  }
+
+function distributionPages(
+  action: string,
+  connectionOptions: ConnectionOptions,
+  context: ConnectionContext,
+  options: unknown
+) {
+  return checkedPages(
+    action,
+    options,
+    'surveyId',
+    listDistributions(connectionOptions, context),
+    getNextDistributionsPage(connectionOptions, context)
+  )
+}
 
 /**
  * Collects every page from {@link listDistributions} into one array.
@@ -168,7 +239,12 @@ export const listAllDistributions: ActionFactory<
   (options) =>
     collectPages(
       'listAllDistributions',
-      iterateDistributions(connectionOptions, context)(options)
+      distributionPages(
+        'listAllDistributions',
+        connectionOptions,
+        context,
+        options
+      )
     )
 
 // ---------------------------------------------------------------------------
@@ -201,20 +277,28 @@ export const iterateLibraryMessages: (
   ...args: Parameters<typeof listLibraryMessages>
 ) => PagedIterator<ListLibraryMessagesOptions, LibraryMessage> =
   (connectionOptions, context = createConnectionContext(connectionOptions)) =>
-  ({ maxPages, ...options }) => {
-    const first = listLibraryMessages(connectionOptions, context)
-    const next = getNextLibraryMessagesPage(connectionOptions, context)
-    const request: RequestOptions = {
-      bearerToken: options.bearerToken,
-      timeout: options.timeout,
-      signal: options.signal,
-    }
-    return iteratePages(
-      () => first(options),
-      (nextPage) => next({ nextPage, ...request }),
-      maxPages
+  (options) =>
+    libraryMessagePages(
+      'iterateLibraryMessages',
+      connectionOptions,
+      context,
+      options
     )
-  }
+
+function libraryMessagePages(
+  action: string,
+  connectionOptions: ConnectionOptions,
+  context: ConnectionContext,
+  options: unknown
+) {
+  return checkedPages(
+    action,
+    options,
+    'libraryId',
+    listLibraryMessages(connectionOptions, context),
+    getNextLibraryMessagesPage(connectionOptions, context)
+  )
+}
 
 /**
  * Collects every page from {@link listLibraryMessages} into one array.
@@ -232,5 +316,10 @@ export const listAllLibraryMessages: ActionFactory<
   (options) =>
     collectPages(
       'listAllLibraryMessages',
-      iterateLibraryMessages(connectionOptions, context)(options)
+      libraryMessagePages(
+        'listAllLibraryMessages',
+        connectionOptions,
+        context,
+        options
+      )
     )

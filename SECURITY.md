@@ -7,9 +7,9 @@ network on your behalf, so security reports are taken seriously.
 
 | Version | Supported           |
 | ------- | ------------------- |
-| 4.x     | Yes                 |
-| 3.x     | Security fixes only |
-| < 3.0   | No                  |
+| 5.x     | Yes                 |
+| 4.x     | Security fixes only |
+| < 4.0   | No                  |
 
 ## Reporting a vulnerability
 
@@ -30,5 +30,11 @@ available.
   `https://<datacenterId>.qualtrics.com`.
 - Every request goes over HTTPS using Node's built-in `fetch`; TLS verification
   is never disabled by this package.
+- A request whose URL would leave `https://<datacenterId>.qualtrics.com` is
+  refused before it is sent. That covers a `nextPage` link on another host, one
+  carrying user info, and a path that resolves to another origin.
+- The package sets its own authentication headers and takes no headers from
+  the caller.
 - Error messages returned in a `Failure` may include the Qualtrics error text
-  but never echo credentials.
+  but never echo credentials: a refused `bearerToken`, `clientId`,
+  `clientSecret` or `scope` is described by its type only.

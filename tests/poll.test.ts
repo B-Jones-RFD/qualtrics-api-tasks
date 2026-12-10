@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { poll, resolvePoll } from '../src/utils/poll.js'
+import { InvalidRequestError } from '../src/methods/callOptions.js'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -95,6 +96,17 @@ describe('poll', () => {
 })
 
 describe('resolvePoll', () => {
+  it('refuses an interval longer than setTimeout can wait', () => {
+    expect(() => resolvePoll({ intervalMs: 2_147_483_648 })).toThrow(
+      new InvalidRequestError(
+        'poll.intervalMs must be at most 2147483647 milliseconds (got 2147483648)'
+      )
+    )
+    expect(resolvePoll({ intervalMs: 2_147_483_647 }).intervalMs).toBe(
+      2_147_483_647
+    )
+  })
+
   it('applies defaults and rejects nonsense', () => {
     expect(resolvePoll(undefined)).toStrictEqual({
       intervalMs: 1000,

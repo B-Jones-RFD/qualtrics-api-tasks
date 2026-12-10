@@ -1,4 +1,4 @@
-import type { Failure, FailureCode, Success } from '../types.js'
+import type { Failure, FailureCode, Result, Success } from '../types.js'
 
 export function success<T>(data: T): Success<T> {
   return {
@@ -17,6 +17,16 @@ export function failure(error: string, code: FailureCode = 'PARSE'): Failure {
     error,
     code,
   }
+}
+
+/**
+ * Names the action in a failure that does not name one yet, such as a
+ * parser's: `Error in <action>: <message>`. Successes pass through.
+ */
+export function inAction<T>(action: string, result: Result<T>): Result<T> {
+  return result.success
+    ? result
+    : { ...result, error: `Error in ${action}: ${result.error}` }
 }
 
 /** Percent-encodes one URL path segment (an id). */

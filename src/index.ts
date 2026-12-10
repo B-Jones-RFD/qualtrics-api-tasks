@@ -1,7 +1,4 @@
-export {
-  createConnection,
-  createQualtricsConnection,
-} from './createConnection.js'
+export { createQualtricsConnection } from './createConnection.js'
 export * from './types.js'
 export * from './methods/index.js'
 export { createConnectionContext } from './context.js'

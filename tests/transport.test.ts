@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { execute } from '../src/qualtrics/index.js'
 import { testConnection } from '../src/methods/testConnection.js'
 import { QualtricsApiError } from '../src/errors.js'
+import { InvalidRequestError } from '../src/methods/callOptions.js'
 import { isFailedStatus, segment } from '../src/utils/index.js'
 import { safeParseFile } from '../src/utils/parsers.js'
 
@@ -306,8 +307,9 @@ describe('execute', () => {
     const err = await rejectionOf(
       execute({ connectionOptions, route: '//evil.example/x' })
     )
+    expect(err).toBeInstanceOf(InvalidRequestError)
     expect(err.message).toBe(
-      "Refusing to send a request to 'https://evil.example'; expected 'https://ca1.qualtrics.com'"
+      "refusing to send a request to 'https://evil.example'; expected 'https://ca1.qualtrics.com'"
     )
     expect(fetchMock).not.toHaveBeenCalled()
   })

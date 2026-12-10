@@ -20,6 +20,7 @@ export type Success<T> = { success: true; data: T }
  * - `PARSE`   — Qualtrics answered 2xx but the body was not in the expected shape.
  * - `JOB_FAILED` — a Qualtrics job (contact import, response export) reported a failed status. `details` carries the job's error code and message when Qualtrics sent them.
  * - `POLL_EXHAUSTED` — the job had not finished after `poll.maxAttempts` progress checks.
+ * - `INVALID_REQUEST` — the call was refused before anything was sent: options that are not an object, a bad `timeout`, `signal` or `bearerToken`, a missing or empty required id or credential (`null` options count as none, so an action with required ids is refused naming the first missing one), an option out of range, or a target on another host. It is the caller's mistake and is never retried.
  * - `UNKNOWN` — anything else.
  */
 export type FailureCode =
@@ -31,6 +32,7 @@ export type FailureCode =
   | 'PARSE'
   | 'JOB_FAILED'
   | 'POLL_EXHAUSTED'
+  | 'INVALID_REQUEST'
   | 'UNKNOWN'
 
 /** The `meta.error` object Qualtrics returns in a failed response body, when present. */
@@ -111,9 +113,9 @@ export type OAuthOptions = {
 export type RetryOptions = {
   /** Retries after the first attempt (default 2). */
   retries?: number
-  /** Base delay in milliseconds (default 200). */
+  /** Base delay in milliseconds (default 200); at most 2 147 483 647. */
   baseDelayMs?: number
-  /** Cap on a single delay in milliseconds (default 5000). */
+  /** Cap on a single delay in milliseconds (default 5000); at most 2 147 483 647. */
   maxDelayMs?: number
   /**
    * Decides whether a read's failure is retried (default
@@ -149,7 +151,7 @@ export type ConnectionOptions = {
    * re-fetched once if Qualtrics answers 401.
    */
   oauth?: OAuthOptions
-  /** Default request timeout in milliseconds (30 000 when omitted). */
+  /** Default request timeout, a positive integer of milliseconds (30 000 when omitted); at most 2 147 483 647. */
   timeout?: number
   /**
    * Retry transient failures of read actions, and with
@@ -193,7 +195,7 @@ export type ActionFactory<TParams, TResponse> = (
 export type RequestOptions = {
   /** OAuth bearer token for this call. Takes precedence over the connection's `apiToken`. */
   bearerToken?: string
-  /** Timeout in milliseconds for this call; overrides the connection default. */
+  /** Timeout in milliseconds for this call, a positive integer up to 2 147 483 647; overrides the connection default. */
   timeout?: number
   /** Cancels the request. A cancelled request fails with code `ABORTED`. */
   signal?: AbortSignal
@@ -204,7 +206,7 @@ export type RequestOptions = {
  * `distributeSurveys`) polls an asynchronous Qualtrics job.
  */
 export type PollOptions = {
-  /** Delay between status checks in milliseconds (default 1000). */
+  /** Delay between status checks in milliseconds (default 1000); at most 2 147 483 647. */
   intervalMs?: number
   /** Give up after this many status checks (default 300, i.e. five minutes at the default interval). */
   maxAttempts?: number
@@ -386,7 +388,7 @@ export type GetNextPageOptions = RequestOptions & {
 
 /** Options for the `listAll*` and `iterate*` actions: the list options plus a page cap. */
 export type ListAllOptions<TListOptions> = TListOptions & {
-  /** Stop after this many pages (all pages when omitted). */
+  /** Stop after this many pages: a non-negative integer, or `Infinity` (the default) for all pages. */
   maxPages?: number
 }
 
@@ -616,11 +618,6 @@ export type DistributionOptions = RequestOptions & {
   distributionMessageText?: string
   /** Library message to send as the reminder. */
   reminderMessageId: string
-  /**
-   * @deprecated Has no effect: a Qualtrics reminder sends a library message
-   * (`libraryId` + `reminderMessageId`), not message text. Will be removed in 5.0.
-   */
-  reminderMessageText?: string
   /** Transaction batch to distribute to, `'BT_…'`. */
   transactionBatchId?: string
   /** Originating email address, for the distribution and the reminder. */
@@ -922,7 +919,7 @@ export type ResponseExportFileResult = {
 // ---------------------------------------------------------------------------
 
 /**
- * Every action bound to one datacenter, as returned by `createConnection`.
+ * Every action bound to one datacenter, as returned by `createQualtricsConnection`.
  * Each member resolves to a {@link Result} and never throws. The same actions
  * are exported as standalone factories (`getDistribution(options, context?)`)
  * for single use or tree-shaking.
@@ -972,7 +969,7 @@ export type Connection = {
    * later batches are not started. Earlier batches stay imported in
    * Qualtrics: to finish, rerun with the contacts from the failed batch on.
    * A `batchSize` that is not an integer from 1 to 10 000 is refused before
-   * any request with `UNKNOWN`.
+   * any request with `INVALID_REQUEST`.
    * @see https://api.qualtrics.com/bab13356ac724-create-transaction-contacts-import
    */
   importContactsInBatches: Action<
@@ -1172,5 +1169,5 @@ export type Connection = {
   getSurvey: <T = Survey>(options: GetSurveyOptions) => Promise<Result<T>>
 }
 
-/** Signature of `createConnection`. */
+/** Signature of `createQualtricsConnection`. */
 export type ConnectionFactory = (options: ConnectionOptions) => Connection

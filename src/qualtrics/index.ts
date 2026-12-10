@@ -8,6 +8,7 @@ import {
   QualtricsApiError,
   ResponseParseError,
 } from '../errors.js'
+import { InvalidRequestError } from '../methods/callOptions.js'
 
 /** Thirty seconds: ample for one Qualtrics API call, short enough that a hung request fails instead of stalling. */
 const DEFAULT_TIMEOUT_MS = 30 * 1000
@@ -137,8 +138,8 @@ async function send(config: ExecuteConfig, headers: Headers): Promise<unknown> {
   // Routes are paths on the datacenter host. A path starting with '//' (as a
   // nextPage link can carry) would resolve to another host, with the credentials.
   if (resource.origin !== origin)
-    throw new Error(
-      `Refusing to send a request to '${resource.origin}'; expected '${origin}'`
+    throw new InvalidRequestError(
+      `refusing to send a request to '${resource.origin}'; expected '${origin}'`
     )
 
   if (request.signal?.aborted) throw abortError(request.signal.reason)

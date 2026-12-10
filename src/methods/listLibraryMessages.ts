@@ -5,10 +5,11 @@ import type {
   PagedResponse,
 } from '../types.js'
 import { toFailure } from '../errors.js'
-import { segment } from '../utils/index.js'
+import { inAction, segment } from '../utils/index.js'
 import { safeParseListLibraryMessages } from '../utils/parsers.js'
 import { execute } from '../qualtrics/index.js'
 import { createConnectionContext } from '../context.js'
+import { checkCallOptions, text } from './callOptions.js'
 import { withRetry } from '../retry.js'
 
 /**
@@ -23,21 +24,36 @@ export const listLibraryMessages: ActionFactory<
   PagedResponse<LibraryMessage>
 > =
   (connectionOptions, context = createConnectionContext(connectionOptions)) =>
-  async ({ libraryId, category, offset, ...request }) =>
-    withRetry(connectionOptions.retry, request.signal, async () => {
-      try {
-        const qs = new URLSearchParams()
-        if (category) qs.append('category', category)
-        if (offset) qs.append('offset', offset.toString())
-        const route = `/API/v3/libraries/${segment(libraryId)}/messages`
-        const response = await execute({
-          connectionOptions,
-          context,
-          request,
-          route: qs.size > 0 ? `${route}?${qs.toString()}` : route,
-        })
-        return safeParseListLibraryMessages(response)
-      } catch (error) {
-        return toFailure('listLibraryMessages', error)
-      }
-    })
+  async (options) => {
+    try {
+      const { request, given } = checkCallOptions(options)
+      const libraryId = text(given, 'libraryId')
+      const { category, offset } = given as Partial<ListLibraryMessagesOptions>
+      return await withRetry(
+        connectionOptions.retry,
+        request.signal,
+        async () => {
+          try {
+            const qs = new URLSearchParams()
+            if (category) qs.append('category', category)
+            if (offset) qs.append('offset', offset.toString())
+            const route = `/API/v3/libraries/${segment(libraryId)}/messages`
+            const response = await execute({
+              connectionOptions,
+              context,
+              request,
+              route: qs.size > 0 ? `${route}?${qs.toString()}` : route,
+            })
+            return inAction(
+              'listLibraryMessages',
+              safeParseListLibraryMessages(response)
+            )
+          } catch (error) {
+            return toFailure('listLibraryMessages', error)
+          }
+        }
+      )
+    } catch (error) {
+      return toFailure('listLibraryMessages', error)
+    }
+  }

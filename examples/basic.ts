@@ -14,10 +14,13 @@ import type {
   ConnectionOptions,
   Survey,
 } from '@b-jones-rfd/qualtrics-api-tasks'
+import { env } from './env.ts'
 
+// Settings come from the environment (QUALTRICS_DATACENTER_ID such as 'ca1',
+// QUALTRICS_API_TOKEN), so no secret is written here.
 const connectionOptions: ConnectionOptions = {
-  datacenterId: 'ca1',
-  apiToken: process.env.QUALTRICS_API_TOKEN,
+  datacenterId: env('QUALTRICS_DATACENTER_ID'),
+  apiToken: env('QUALTRICS_API_TOKEN'),
 }
 
 const connection = createQualtricsConnection(connectionOptions)
@@ -29,18 +32,18 @@ export async function checkConnection() {
   throw new Error(res.error)
 }
 
-// Using OAuth client credentials: the connection manages the bearer token
-const oauthConnection = createQualtricsConnection({
-  datacenterId: 'ca1',
-  oauth: {
-    clientId: process.env.QUALTRICS_CLIENT_ID ?? '',
-    clientSecret: process.env.QUALTRICS_CLIENT_SECRET ?? '',
-    scope: 'read:libraries',
-  },
-  retry: { retries: 3 }, // retry reads on 429/5xx and network errors
-})
-
+// Using OAuth client credentials (QUALTRICS_CLIENT_ID, QUALTRICS_CLIENT_SECRET):
+// the connection manages the bearer token
 export async function listMessages(libraryId: string) {
+  const oauthConnection = createQualtricsConnection({
+    datacenterId: env('QUALTRICS_DATACENTER_ID'),
+    oauth: {
+      clientId: env('QUALTRICS_CLIENT_ID'),
+      clientSecret: env('QUALTRICS_CLIENT_SECRET'),
+      scope: 'read:libraries',
+    },
+    retry: { retries: 3 }, // retry reads on 429/5xx and network errors
+  })
   const res = await oauthConnection.listLibraryMessages({ libraryId })
   if (res.success) return res.data.elements
   if (res.code === 'AUTH')

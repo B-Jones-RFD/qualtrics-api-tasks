@@ -56,7 +56,7 @@ else console.error(res.code, res.error)
 
 ### Connection
 
-`createQualtricsConnection(options)` binds every action to one datacenter and set of credentials. It performs no I/O; it validates `options` and throws a `TypeError` for an obvious misconfiguration (empty or URL-shaped `datacenterId`, negative `timeout`, incomplete `oauth`). Everything after that returns a `Result`.
+`createQualtricsConnection(options)` binds every action to one datacenter and set of credentials. It performs no I/O; it validates `options` and throws a `TypeError` for an obvious misconfiguration (empty or URL-shaped `datacenterId`, a `timeout` that is not a positive integer or is above 2 147 483 647 ms, a `retry` delay above it, incomplete `oauth`). Everything after that returns a `Result`.
 
 ```ts
 import {
@@ -101,7 +101,7 @@ const res = await connection.getDistribution({ distributionId, surveyId })
 if (res.success) {
   res.data.stats.sent // Distribution
 } else {
-  res.code // 'HTTP' | 'AUTH' | 'TIMEOUT' | 'ABORTED' | 'NETWORK' | 'PARSE' | 'JOB_FAILED' | 'POLL_EXHAUSTED' | 'UNKNOWN'
+  res.code // 'HTTP' | 'AUTH' | 'TIMEOUT' | 'ABORTED' | 'NETWORK' | 'PARSE' | 'JOB_FAILED' | 'POLL_EXHAUSTED' | 'INVALID_REQUEST' | 'UNKNOWN'
   res.error // "Error in getDistribution: HTTP 404: ..."
 }
 ```
@@ -121,17 +121,18 @@ type Failure = {
 }
 ```
 
-| Code             | Meaning                                                                                                                                                  |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `HTTP`           | Qualtrics answered with a non-2xx status other than 401/403. See `status` and `details`.                                                                 |
-| `AUTH`           | 401 or 403: bad or expired token, or insufficient permissions.                                                                                           |
-| `TIMEOUT`        | The request did not complete within `timeout`.                                                                                                           |
-| `ABORTED`        | The request was cancelled through `signal`.                                                                                                              |
-| `NETWORK`        | DNS, connection or TLS failure before a response arrived.                                                                                                |
-| `PARSE`          | Qualtrics answered 2xx but the body was not in the expected shape.                                                                                       |
-| `JOB_FAILED`     | A Qualtrics job (contact import, response export) reported a failed status. `details` carries the job's error code and message when Qualtrics sent them. |
-| `POLL_EXHAUSTED` | The job had not finished after `poll.maxAttempts` progress checks.                                                                                       |
-| `UNKNOWN`        | Anything else.                                                                                                                                           |
+| Code              | Meaning                                                                                                                                                                                                                                                                                                                                         |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HTTP`            | Qualtrics answered with a non-2xx status other than 401/403. See `status` and `details`.                                                                                                                                                                                                                                                        |
+| `AUTH`            | 401 or 403: bad or expired token, or insufficient permissions.                                                                                                                                                                                                                                                                                  |
+| `TIMEOUT`         | The request did not complete within `timeout`.                                                                                                                                                                                                                                                                                                  |
+| `ABORTED`         | The request was cancelled through `signal`.                                                                                                                                                                                                                                                                                                     |
+| `NETWORK`         | DNS, connection or TLS failure before a response arrived.                                                                                                                                                                                                                                                                                       |
+| `PARSE`           | Qualtrics answered 2xx but the body was not in the expected shape.                                                                                                                                                                                                                                                                              |
+| `JOB_FAILED`      | A Qualtrics job (contact import, response export) reported a failed status. `details` carries the job's error code and message when Qualtrics sent them.                                                                                                                                                                                        |
+| `POLL_EXHAUSTED`  | The job had not finished after `poll.maxAttempts` progress checks.                                                                                                                                                                                                                                                                              |
+| `INVALID_REQUEST` | The call was refused before anything was sent: options that are not an object, a bad `timeout`, `signal` or `bearerToken`, a missing or empty required id (`surveyId`, `directoryId`, …) or OAuth credential, a `batchSize`, `maxPages` or wait out of range, or a `nextPage` on another host. It is the caller's mistake and is never retried. |
+| `UNKNOWN`         | Anything else.                                                                                                                                                                                                                                                                                                                                  |
 
 ```ts
 const res = await connection.exportResponses(options)
@@ -233,6 +234,8 @@ const res = await connection.exportResponses({
 })
 ```
 
+`timeout` must be a positive integer of at most 2 147 483 647 ms (the longest wait `setTimeout` honours), `signal` an `AbortSignal` and `bearerToken` a non-empty string; anything else is refused with `INVALID_REQUEST` before a request is sent, as are options that are not an object and a missing or empty required id. `null` options count as none, so an action with required ids is refused naming the first one missing.
+
 The workflows (`exportResponses`, `exportResponsesWithProgress`, `exportResponsesFile`, `importContacts`, `importContactsInBatches`, `distributeSurveys`) pass these on to every step they run. Aborting `signal` while a workflow waits between status checks ends it at once with `ABORTED`.
 
 ### Paging
@@ -271,7 +274,7 @@ if (first.success && first.data.nextPage) {
 }
 ```
 
-`getNext*Page` only follows links on the connection's own datacenter host.
+`getNext*Page` resolves a relative `nextPage` against the connection's URL, then follows it only if it is an https link on the connection's own datacenter host, without user info; any other `nextPage` is refused with `INVALID_REQUEST` before a request is sent. `maxPages` must be a non-negative integer or `Infinity` (the default); `0` yields nothing.
 
 ### Response exports
 
@@ -295,7 +298,7 @@ const res = await connection.exportResponsesFile({ surveyId, format: 'csv' })
 if (res.success) await writeFile('responses.zip', res.data.file)
 ```
 
-The export workflows, `importContacts`, `importContactsInBatches` and `distributeSurveys` accept `poll: { intervalMs, maxAttempts }` to change the one-second / five-minute polling defaults for that call.
+The export workflows, `importContacts`, `importContactsInBatches` and `distributeSurveys` accept `poll: { intervalMs, maxAttempts }` to change the one-second / five-minute polling defaults for that call. An `intervalMs` above 2 147 483 647 ms is refused with `INVALID_REQUEST`.
 
 To run the steps yourself, use `startResponseExport`, `getResponseExportProgress` and `getResponseExportFile`.
 
@@ -303,7 +306,7 @@ To run the steps yourself, use `startResponseExport`, `getResponseExportProgress
 
 `importContacts` runs one Qualtrics [transaction-contacts import](https://api.qualtrics.com/bab13356ac724-create-transaction-contacts-import) — start, then poll until it completes — and resolves to its final status: added, updated and failed counts, transactions created, and the invalid emails that were skipped. One import takes at most 10 000 contacts and 5 MB.
 
-`importContactsInBatches` takes any number of contacts and runs one import per batch of `batchSize` (default 10 000), in order, each finishing before the next starts. It resolves to each batch's status in `imports`, with the counts summed and every batch's invalid emails. Lower `batchSize` when 10 000 of your contacts would pass 5 MB.
+`importContactsInBatches` takes any number of contacts and runs one import per batch of `batchSize` (default 10 000), in order, each finishing before the next starts. It resolves to each batch's status in `imports`, with the counts summed and every batch's invalid emails. Lower `batchSize` when 10 000 of your contacts would pass 5 MB. A `batchSize` that is not an integer from 1 to 10 000 is refused with `INVALID_REQUEST` before any request.
 
 ```ts
 const res = await connection.importContactsInBatches({
@@ -417,6 +420,25 @@ Exported for callers who compose their own workflows; everything else in `src` i
 | `decodeResponseExport(file, format)`     | Unzips and decodes a downloaded export ([Response exports](#response-exports)).                                 |
 | `readZip(buffer)`                        | Minimal zip reader (`Result<ZipEntry[]>`) used by `decodeResponseExport`.                                       |
 | `QualtricsApiError`, `ManagedTokenError` | Error classes thrown inside the transport; exposed so `details` shapes can be reused. Actions never throw them. |
+
+## Migrating to 5.0
+
+- **New `FailureCode` member `INVALID_REQUEST`.** A `switch` over `FailureCode` needs the new case. It means the call was refused before anything was sent, so nothing reached Qualtrics.
+- **Malformed calls are refused before any request.** Each of these now resolves to an `INVALID_REQUEST` failure naming the option, without a request:
+  - Options that are not an object, and `null` options for an action with required ids (refused naming the first missing id). Before, the call rejected, or for `testConnection` and `getNext*Page` threw.
+  - A `timeout` that is not a positive integer, a `signal` that is not an `AbortSignal`, or an empty or non-string `bearerToken`. Before, they reached the transport as given.
+  - A missing or empty required id (`surveyId`, `directoryId`, `mailingListId`, `libraryId`, `messageId`, `distributionId`, …), or a missing or empty `clientId`, `clientSecret` or `scope` for `getBearerToken`. Before, Qualtrics answered with an `HTTP` or `AUTH` failure. Messages about credentials name only the value's type, never the value.
+  - A `nextPage` that is not a URL, is on another host or carries user info, and a request route that would leave the datacenter host. Before, these were `UNKNOWN`. A relative `nextPage` is now resolved against the connection's URL and followed when it stays on the datacenter host; before, it was refused.
+  - A `maxPages` that is not a non-negative integer or `Infinity`. Before, it was coerced (a negative number yielded nothing).
+  - A `batchSize` outside 1–10 000 for `importContactsInBatches`. Before, `UNKNOWN`.
+
+  Code that checked for `UNKNOWN` or `HTTP` 400 in these cases should check `INVALID_REQUEST`, and code that caught a rejected promise for `null` options can read the failure instead.
+
+- **Waits are capped at 2 147 483 647 ms**, the longest wait `setTimeout` honours; a longer one fired after about 1 ms. A per-call `timeout` or `poll.intervalMs` above it is `INVALID_REQUEST`. `createQualtricsConnection` throws a `TypeError` for a connection `timeout`, `retry.baseDelayMs` or `retry.maxDelayMs` above it.
+- **The connection `timeout` must be a whole number of milliseconds.** `createQualtricsConnection` throws a `TypeError` for a fraction such as `1.5`, as the per-call `timeout` already required.
+- **`createConnection` is removed.** Use `createQualtricsConnection` (same options, same connection).
+- **`DistributionOptions.reminderMessageText` is removed.** It never had an effect: a reminder sends the library message `libraryId` + `reminderMessageId`. Delete the option.
+- **Parse failures name their action.** A `PARSE` failure's `error` now starts `Error in <action>:` for every action, as other failures already did. Nothing to change if you branch on `code`.
 
 ## Migrating to 4.0
 

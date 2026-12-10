@@ -31,6 +31,7 @@ describe('isTransientFailure', () => {
     expect(isTransientFailure(failure('x', 'AUTH'))).toBe(false)
     expect(isTransientFailure(failure('x', 'PARSE'))).toBe(false)
     expect(isTransientFailure(failure('x', 'ABORTED'))).toBe(false)
+    expect(isTransientFailure(failure('x', 'INVALID_REQUEST'))).toBe(false)
   })
 })
 

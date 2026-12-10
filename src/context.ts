@@ -78,9 +78,9 @@ function untilAborted(
 }
 
 /**
- * Creates the shared per-connection caches. `createConnection` calls this for
- * you; use it directly to share one managed bearer token between standalone
- * action factories.
+ * Creates the shared per-connection caches. `createQualtricsConnection`
+ * calls this for you; use it directly to share one managed bearer token
+ * between standalone action factories.
  *
  * @param options - The connection options whose `oauth` credentials the token cache uses.
  * @returns A {@link ConnectionContext} holding the managed bearer-token cache.

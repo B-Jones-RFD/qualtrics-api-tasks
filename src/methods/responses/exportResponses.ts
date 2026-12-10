@@ -10,6 +10,7 @@ import type {
 } from '../../types.js'
 import { toFailure } from '../../errors.js'
 import { createConnectionContext } from '../../context.js'
+import { checkCallOptions, text } from '../callOptions.js'
 import { failure, isFailedStatus } from '../../utils/index.js'
 import { poll, resolvePoll } from '../../utils/poll.js'
 import { startResponseExport } from './startResponseExport.js'
@@ -26,18 +27,21 @@ async function downloadExport(
   action: string,
   connectionOptions: ConnectionOptions,
   context: ConnectionContext,
-  { poll: pollOptions, ...exportOptions }: ExportResponsesOptions
+  options: ExportResponsesOptions
 ): Promise<Result<ResponseExportFileResult>> {
   try {
-    const { surveyId, bearerToken, timeout, signal } = exportOptions
-    const request = { bearerToken, timeout, signal }
+    const { request, given } = checkCallOptions(options)
+    const surveyId = text(given, 'surveyId')
+    const { poll: pollOptions, ...exportOptions } =
+      given as ExportResponsesOptions
+    const { signal } = request
     const { intervalMs, maxAttempts } = resolvePoll(pollOptions)
 
     // Step 1
     const startResponse = await startResponseExport(
       connectionOptions,
       context
-    )(exportOptions)
+    )({ ...exportOptions, ...request })
     if (!startResponse.success) return startResponse
     const exportProgressId = startResponse.data.progressId
 

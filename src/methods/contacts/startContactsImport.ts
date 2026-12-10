@@ -4,10 +4,11 @@ import type {
   StartContactsImportResponse,
 } from '../../types.js'
 import { toFailure } from '../../errors.js'
-import { segment } from '../../utils/index.js'
+import { inAction, segment } from '../../utils/index.js'
 import { safeParseStartContactsImportResponse } from '../../utils/parsers.js'
 import { execute } from '../../qualtrics/index.js'
 import { createConnectionContext } from '../../context.js'
+import { checkCallOptions, text } from '../callOptions.js'
 import { withWriteRetry } from '../../retry.js'
 
 /**
@@ -23,26 +24,37 @@ export const startContactsImport: ActionFactory<
   StartContactsImportResponse
 > =
   (connectionOptions, context = createConnectionContext(connectionOptions)) =>
-  async ({
-    directoryId,
-    mailingListId,
-    contacts,
-    transactionMeta,
-    ...request
-  }) =>
-    withWriteRetry(connectionOptions.retry, request.signal, async () => {
-      try {
-        const response = await execute({
-          connectionOptions,
-          context,
-          request,
-          route: `/API/v3/directories/${segment(directoryId)}/mailinglists/${segment(
-            mailingListId
-          )}/transactioncontacts`,
-          body: JSON.stringify({ transactionMeta, contacts }),
-        })
-        return safeParseStartContactsImportResponse(response)
-      } catch (error) {
-        return toFailure('startContactsImport', error)
-      }
-    })
+  async (options) => {
+    try {
+      const { request, given } = checkCallOptions(options)
+      const directoryId = text(given, 'directoryId')
+      const mailingListId = text(given, 'mailingListId')
+      const { contacts, transactionMeta } =
+        given as Partial<StartContactsImportOptions>
+      return await withWriteRetry(
+        connectionOptions.retry,
+        request.signal,
+        async () => {
+          try {
+            const response = await execute({
+              connectionOptions,
+              context,
+              request,
+              route: `/API/v3/directories/${segment(directoryId)}/mailinglists/${segment(
+                mailingListId
+              )}/transactioncontacts`,
+              body: JSON.stringify({ transactionMeta, contacts }),
+            })
+            return inAction(
+              'startContactsImport',
+              safeParseStartContactsImportResponse(response)
+            )
+          } catch (error) {
+            return toFailure('startContactsImport', error)
+          }
+        }
+      )
+    } catch (error) {
+      return toFailure('startContactsImport', error)
+    }
+  }

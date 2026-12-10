@@ -205,6 +205,25 @@ describe('importContacts', () => {
     expect(seen.filter((s) => s.endsWith('/PGRS_1'))).toHaveLength(1)
   })
 
+  it('refuses a poll interval longer than setTimeout can wait before any request', async () => {
+    const { seen } = stubImport()
+    const connection = createQualtricsConnection({
+      datacenterId: 'ca1',
+      apiToken: 'a',
+    })
+    const res = await connection.importContacts({
+      ...options,
+      poll: { intervalMs: 2_147_483_648 },
+    })
+    expect(res).toStrictEqual({
+      success: false,
+      error:
+        'Error in importContacts: poll.intervalMs must be at most 2147483647 milliseconds (got 2147483648)',
+      code: 'INVALID_REQUEST',
+    })
+    expect(seen).toStrictEqual([])
+  })
+
   it('polls at the requested cadence and times out after maxAttempts', async () => {
     vi.useFakeTimers()
     const { seen } = stubImport({ polls: 10 })
@@ -412,9 +431,9 @@ describe('importContactsInBatches', () => {
       })
       expect(res.success).toBe(false)
       if (res.success) return
-      expect(res.code).toBe('UNKNOWN')
+      expect(res.code).toBe('INVALID_REQUEST')
       expect(res.error).toBe(
-        `Error in importContactsInBatches: batchSize must be an integer from 1 to 10000 (got ${batchSize})`
+        `Error in importContactsInBatches: batchSize must be an integer from 1 to 10000 (got ${typeof batchSize === 'string' ? `'${batchSize}'` : batchSize})`
       )
       expect(seen).toStrictEqual([])
     }
@@ -607,16 +626,13 @@ describe('distributeSurveys', () => {
     ])
   })
 
-  it('sends the reminder as a library message and ignores reminderMessageText', async () => {
+  it('sends the reminder as a library message', async () => {
     const { seen, bodies } = stubImport()
     const connection = createQualtricsConnection({
       datacenterId: 'ca1',
       apiToken: 'a',
     })
-    const res = await connection.distributeSurveys({
-      ...distributeOptions,
-      reminderMessageText: 'Please take the survey',
-    })
+    const res = await connection.distributeSurveys(distributeOptions)
     expect(res.success).toBe(true)
     expect(seen.at(-1)).toBe('POST /API/v3/distributions/EMD_1/reminders')
     const reminder = bodies.at(-1) as { message: unknown }

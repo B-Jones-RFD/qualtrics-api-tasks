@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { createConnection, createQualtricsConnection } from '../src/index.js'
+import { createQualtricsConnection } from '../src/index.js'
 import { validateConnectionOptions } from '../src/createConnection.js'
 import type { ConnectionOptions } from '../src/types.js'
 
@@ -39,10 +39,6 @@ describe('createQualtricsConnection', () => {
     expect(() =>
       validateConnectionOptions({ datacenterId: 'ca1', timeout: 1000 })
     ).not.toThrow()
-  })
-
-  it('keeps createConnection as an alias', () => {
-    expect(createConnection).toBe(createQualtricsConnection)
   })
 })
 
@@ -163,10 +159,38 @@ describe('validateConnectionOptions messages', () => {
 
   it('names timeout and the value it got', () => {
     expect(messageFor({ datacenterId: 'ca1', timeout: 0 })).toBe(
-      'ConnectionOptions.timeout must be a positive number of milliseconds (got 0)'
+      'ConnectionOptions.timeout must be a positive integer of milliseconds (got 0)'
     )
+    expect(messageFor({ datacenterId: 'ca1', timeout: 1.5 })).toBe(
+      'ConnectionOptions.timeout must be a positive integer of milliseconds (got 1.5)'
+    )
+    expect(messageFor({ datacenterId: 'ca1', timeout: 2_147_483_648 })).toBe(
+      'ConnectionOptions.timeout must be at most 2147483647 milliseconds (got 2147483648)'
+    )
+    expect(() =>
+      validateConnectionOptions({ datacenterId: 'ca1', timeout: 2_147_483_647 })
+    ).not.toThrow()
     expect(messageFor({ datacenterId: 'ca1', timeout: Infinity })).toBe(
-      'ConnectionOptions.timeout must be a positive number of milliseconds (got Infinity)'
+      'ConnectionOptions.timeout must be a positive integer of milliseconds (got Infinity)'
     )
+  })
+
+  it('names a retry delay longer than setTimeout can wait', () => {
+    expect(
+      messageFor({ datacenterId: 'ca1', retry: { baseDelayMs: 2_147_483_648 } })
+    ).toBe(
+      'ConnectionOptions.retry.baseDelayMs must be at most 2147483647 milliseconds (got 2147483648)'
+    )
+    expect(
+      messageFor({ datacenterId: 'ca1', retry: { maxDelayMs: 2_147_483_648 } })
+    ).toBe(
+      'ConnectionOptions.retry.maxDelayMs must be at most 2147483647 milliseconds (got 2147483648)'
+    )
+    expect(() =>
+      validateConnectionOptions({
+        datacenterId: 'ca1',
+        retry: { retries: 2_147_483_648, maxDelayMs: 2_147_483_647 },
+      })
+    ).not.toThrow()
   })
 })

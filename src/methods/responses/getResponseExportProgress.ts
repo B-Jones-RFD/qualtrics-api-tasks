@@ -4,10 +4,11 @@ import type {
   GetResponseExportProgressOptions,
 } from '../../types.js'
 import { toFailure } from '../../errors.js'
-import { segment } from '../../utils/index.js'
+import { inAction, segment } from '../../utils/index.js'
 import { safeParseFileProgressResponse } from '../../utils/parsers.js'
 import { execute } from '../../qualtrics/index.js'
 import { createConnectionContext } from '../../context.js'
+import { checkCallOptions, text } from '../callOptions.js'
 import { withRetry } from '../../retry.js'
 
 /**
@@ -23,19 +24,34 @@ export const getResponseExportProgress: ActionFactory<
   FileProgressResponse
 > =
   (connectionOptions, context = createConnectionContext(connectionOptions)) =>
-  async ({ exportProgressId, surveyId, ...request }) =>
-    withRetry(connectionOptions.retry, request.signal, async () => {
-      try {
-        const response = await execute({
-          connectionOptions,
-          context,
-          request,
-          route: `/API/v3/surveys/${segment(surveyId)}/export-responses/${segment(
-            exportProgressId
-          )}`,
-        })
-        return safeParseFileProgressResponse(response)
-      } catch (error) {
-        return toFailure('getResponseExportProgress', error)
-      }
-    })
+  async (options) => {
+    try {
+      const { request, given } = checkCallOptions(options)
+      const exportProgressId = text(given, 'exportProgressId')
+      const surveyId = text(given, 'surveyId')
+      return await withRetry(
+        connectionOptions.retry,
+        request.signal,
+        async () => {
+          try {
+            const response = await execute({
+              connectionOptions,
+              context,
+              request,
+              route: `/API/v3/surveys/${segment(surveyId)}/export-responses/${segment(
+                exportProgressId
+              )}`,
+            })
+            return inAction(
+              'getResponseExportProgress',
+              safeParseFileProgressResponse(response)
+            )
+          } catch (error) {
+            return toFailure('getResponseExportProgress', error)
+          }
+        }
+      )
+    } catch (error) {
+      return toFailure('getResponseExportProgress', error)
+    }
+  }

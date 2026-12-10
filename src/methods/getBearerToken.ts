@@ -4,6 +4,8 @@ import type {
   GetBearerTokenOptions,
 } from '../types.js'
 import { toFailure } from '../errors.js'
+import { inAction } from '../utils/index.js'
+import { checkCallOptions, credential } from './callOptions.js'
 import { withRetry } from '../retry.js'
 import { safeParseOAuthToken } from '../utils/parsers.js'
 import { execute } from '../qualtrics/index.js'
@@ -16,33 +18,46 @@ import { execute } from '../qualtrics/index.js'
 export const requestBearerToken: ActionFactory<
   GetBearerTokenOptions,
   BearerTokenResponse
-> =
-  (connectionOptions) =>
-  ({ clientId, clientSecret, scope, ...request }) =>
-    withRetry(connectionOptions.retry, request.signal, async () => {
-      try {
-        const headers = new Headers({
-          Authorization:
-            'Basic ' +
-            Buffer.from(`${clientId}:${clientSecret}`).toString('base64'),
-          'Content-Type': 'application/x-www-form-urlencoded',
-        })
-        const body = new URLSearchParams({
-          grant_type: 'client_credentials',
-          scope,
-        })
-        const response = await execute({
-          connectionOptions,
-          request,
-          route: '/oauth2/token',
-          headers,
-          body,
-        })
-        return safeParseOAuthToken(response)
-      } catch (error) {
-        return toFailure('getBearerToken', error)
+> = (connectionOptions) => async (options) => {
+  try {
+    const { request: checked, given } = checkCallOptions(options)
+    // A token request authenticates with the client credentials alone.
+    const request = { timeout: checked.timeout, signal: checked.signal }
+    const clientId = credential(given, 'clientId')
+    const clientSecret = credential(given, 'clientSecret')
+    const scope = credential(given, 'scope')
+    return await withRetry(
+      connectionOptions.retry,
+      request.signal,
+      async () => {
+        try {
+          const headers = new Headers({
+            Authorization:
+              'Basic ' +
+              Buffer.from(`${clientId}:${clientSecret}`).toString('base64'),
+            'Content-Type': 'application/x-www-form-urlencoded',
+          })
+          const body = new URLSearchParams({
+            grant_type: 'client_credentials',
+            scope,
+          })
+          const response = await execute({
+            connectionOptions,
+            request,
+            route: '/oauth2/token',
+            headers,
+            body,
+          })
+          return inAction('getBearerToken', safeParseOAuthToken(response))
+        } catch (error) {
+          return toFailure('getBearerToken', error)
+        }
       }
-    })
+    )
+  } catch (error) {
+    return toFailure('getBearerToken', error)
+  }
+}
 
 /**
  * Requests an OAuth client-credentials access token and resolves to the token.

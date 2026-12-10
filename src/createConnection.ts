@@ -1,6 +1,7 @@
 import type { ConnectionFactory, ConnectionOptions } from './types.js'
 import * as methods from './methods/index.js'
 import { createConnectionContext } from './context.js'
+import { MAX_TIMEOUT_MS } from './methods/callOptions.js'
 
 /**
  * Describes a rejected value for an error message. Strings are quoted,
@@ -60,6 +61,10 @@ export function validateConnectionOptions(options: ConnectionOptions): void {
         throw new TypeError(
           `ConnectionOptions.retry.${key} must be a finite non-negative number (got ${got(value)})`
         )
+      if (key !== 'retries' && value !== undefined && value > MAX_TIMEOUT_MS)
+        throw new TypeError(
+          `ConnectionOptions.retry.${key} must be at most ${MAX_TIMEOUT_MS} milliseconds (got ${got(value)})`
+        )
     }
     if (retry.retryOn !== undefined && typeof retry.retryOn !== 'function')
       throw new TypeError(
@@ -75,10 +80,14 @@ export function validateConnectionOptions(options: ConnectionOptions): void {
   }
   if (
     timeout !== undefined &&
-    (typeof timeout !== 'number' || !Number.isFinite(timeout) || timeout <= 0)
+    (typeof timeout !== 'number' || !Number.isInteger(timeout) || timeout <= 0)
   )
     throw new TypeError(
-      `ConnectionOptions.timeout must be a positive number of milliseconds (got ${got(timeout)})`
+      `ConnectionOptions.timeout must be a positive integer of milliseconds (got ${got(timeout)})`
+    )
+  if (timeout !== undefined && timeout > MAX_TIMEOUT_MS)
+    throw new TypeError(
+      `ConnectionOptions.timeout must be at most ${MAX_TIMEOUT_MS} milliseconds (got ${got(timeout)})`
     )
 }
 
@@ -148,10 +157,3 @@ export const createQualtricsConnection: ConnectionFactory = (options) => {
     testConnection: methods.testConnection(options, context),
   }
 }
-
-/**
- * Binds every action to one Qualtrics datacenter.
- *
- * @deprecated Use {@link createQualtricsConnection}. `createConnection` will be removed in 5.0.
- */
-export const createConnection: ConnectionFactory = createQualtricsConnection

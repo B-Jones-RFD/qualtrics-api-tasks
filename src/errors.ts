@@ -1,4 +1,5 @@
 import type { Failure, FailureCode, QualtricsError } from './types.js'
+import { InvalidRequestError } from './methods/callOptions.js'
 
 /**
  * Thrown by the internal transport when Qualtrics answers with a non-2xx
@@ -106,6 +107,7 @@ const NETWORK_CODES = new Set([
 ])
 
 function classify(error: unknown): FailureCode {
+  if (error instanceof InvalidRequestError) return 'INVALID_REQUEST'
   if (error instanceof QualtricsApiError) {
     return error.status === 401 || error.status === 403 ? 'AUTH' : 'HTTP'
   }

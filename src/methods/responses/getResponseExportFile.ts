@@ -3,10 +3,11 @@ import type {
   GetResponseExportFileOptions,
 } from '../../types.js'
 import { toFailure } from '../../errors.js'
-import { segment } from '../../utils/index.js'
+import { inAction, segment } from '../../utils/index.js'
 import { safeParseFile } from '../../utils/parsers.js'
 import { execute } from '../../qualtrics/index.js'
 import { createConnectionContext } from '../../context.js'
+import { checkCallOptions, text } from '../callOptions.js'
 import { withRetry } from '../../retry.js'
 
 /**
@@ -24,20 +25,32 @@ export const getResponseExportFile: ActionFactory<
   Buffer
 > =
   (connectionOptions, context = createConnectionContext(connectionOptions)) =>
-  async ({ surveyId, fileId, ...request }) =>
-    withRetry(connectionOptions.retry, request.signal, async () => {
-      try {
-        const response = await execute({
-          connectionOptions,
-          context,
-          request,
-          route: `/API/v3/surveys/${segment(surveyId)}/export-responses/${segment(
-            fileId
-          )}/file`,
-          raw: true,
-        })
-        return safeParseFile(response)
-      } catch (error) {
-        return toFailure('getResponseExportFile', error)
-      }
-    })
+  async (options) => {
+    try {
+      const { request, given } = checkCallOptions(options)
+      const surveyId = text(given, 'surveyId')
+      const fileId = text(given, 'fileId')
+      return await withRetry(
+        connectionOptions.retry,
+        request.signal,
+        async () => {
+          try {
+            const response = await execute({
+              connectionOptions,
+              context,
+              request,
+              route: `/API/v3/surveys/${segment(surveyId)}/export-responses/${segment(
+                fileId
+              )}/file`,
+              raw: true,
+            })
+            return inAction('getResponseExportFile', safeParseFile(response))
+          } catch (error) {
+            return toFailure('getResponseExportFile', error)
+          }
+        }
+      )
+    } catch (error) {
+      return toFailure('getResponseExportFile', error)
+    }
+  }
