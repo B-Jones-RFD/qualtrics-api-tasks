@@ -28,11 +28,18 @@ function resultOf(response: unknown): Rec | undefined {
 
 type FieldType = 'string' | 'number' | 'object' | 'array'
 
+/** Type name for a parse message; an array is named as one, not as `object`. */
+function describe(value: unknown): string {
+  if (value === null) return 'null'
+  return Array.isArray(value) ? 'array' : typeof value
+}
+
 /** Fails naming the first field that is missing or has the wrong type. */
 function checkFields(
   record: Rec,
   what: string,
-  fields: Record<string, FieldType>
+  fields: Record<string, FieldType>,
+  path = ''
 ): Failure | undefined {
   for (const [key, type] of Object.entries(fields)) {
     const value = record[key]
@@ -44,7 +51,7 @@ function checkFields(
           : typeof value === type
     if (!ok)
       return failure(
-        `${what}: ${key} must be a ${type} (got ${value === null ? 'null' : typeof value})`
+        `${what}: ${path}${key} must be a ${type} (got ${describe(value)})`
       )
   }
   return undefined
@@ -127,7 +134,7 @@ export function safeParseStartContactsImportResponse(
   return parseEnvelope(response, 'Start Contacts Import Response', {
     id: 'string',
     status: 'string',
-    contacts: 'array',
+    contacts: 'object',
     tracking: 'object',
   })
 }
@@ -146,6 +153,17 @@ export function safeParseContactsImportStatus(
     transactions: 'object',
   })
   if (!parsed.success) return parsed
+  const what = 'Contacts Import Status Response'
+  const transactions = parsed.data.transactions as unknown as Rec
+  const countFailure =
+    checkFields(transactions, what, { count: 'object' }, 'transactions.') ??
+    checkFields(
+      transactions.count as Rec,
+      what,
+      { created: 'number', failed: 'number' },
+      'transactions.count.'
+    )
+  if (countFailure) return countFailure
   const { invalidEmails, ...rest } = parsed.data
   if (invalidEmails === undefined) return success(rest)
   if (!Array.isArray(invalidEmails))

@@ -67,7 +67,7 @@ export const importContactsInBatches: ActionFactory<
       const result: ContactsImportBatchesResponse = {
         imports: [],
         contacts: { count: { added: 0, updated: 0, failed: 0 } },
-        transactions: { count: { created: 0 } },
+        transactions: { count: { created: 0, failed: 0 } },
         invalidEmails: [],
       }
       for (const [index, batch] of batches.entries()) {
@@ -85,6 +85,7 @@ export const importContactsInBatches: ActionFactory<
         result.contacts.count.updated += summary.contacts.count.updated
         result.contacts.count.failed += summary.contacts.count.failed
         result.transactions.count.created += summary.transactions.count.created
+        result.transactions.count.failed += summary.transactions.count.failed
         result.invalidEmails.push(...summary.invalidEmails)
       }
       return { success: true, data: result }

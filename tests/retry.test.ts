@@ -263,8 +263,8 @@ describe('rate-limited writes', () => {
           distributionId: 'EMD_1',
           progressId: 'p1',
           percentComplete: 0,
-          contacts: [],
-          tracking: {},
+          contacts: { unprocessed: [] },
+          tracking: { url: 'https://ca1.qualtrics.com/status' },
           status: 'queued',
         },
       })
@@ -405,8 +405,8 @@ describe('rate-limited writes', () => {
           return Response.json({
             result: {
               id: 'PGRS_1',
-              contacts: [],
-              tracking: {},
+              contacts: { unprocessed: [] },
+              tracking: { url: 'https://ca1.qualtrics.com/status' },
               status: 'queued',
             },
           })
@@ -415,7 +415,7 @@ describe('rate-limited writes', () => {
             percentComplete: 100,
             status: 'complete',
             contacts: { count: { added: 1, updated: 0, failed: 0 } },
-            transactions: { count: { created: 0 } },
+            transactions: { count: { created: 0, failed: 0 } },
           },
         })
       })

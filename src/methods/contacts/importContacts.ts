@@ -16,7 +16,8 @@ import { checkCallOptions, text } from '../callOptions.js'
  *
  * Starts the import and polls its status (once a second for up to five
  * minutes unless `poll` says otherwise) until it completes. The final status
- * carries the added/updated/failed counts and invalid emails. The deprecated
+ * carries the added/updated/failed contact counts, the transactions created
+ * and failed, the invalid emails and any `errors` Qualtrics reports. The deprecated
  * summary endpoint is no longer called.
  * Standalone form of {@link Connection.importContacts}, which documents the
  * options and result in full.

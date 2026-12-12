@@ -249,17 +249,39 @@ export type Contact = {
   id?: string
   /** External reference for the contact. */
   extRef?: string
-  /** Keys must not appear in {@link TransactionMeta.fields}. */
+  /**
+   * Keys must not appear in {@link TransactionMeta.fields}: when the import has
+   * `transactionMeta`, Qualtrics skips a contact whose `embeddedData` shares a
+   * key with `fields`, even if the same key is in its `transactionData`.
+   */
   embeddedData?: Record<string, EmbeddedDataValue>
   /** Preferred language code. */
   language?: string
   /** Whether the contact has opted out of email. */
   unsubscribed?: boolean
-  /** Keys must appear in {@link TransactionMeta.fields}; requires `transactionMeta` on the import. */
+  /**
+   * Keys must appear in {@link TransactionMeta.fields}; requires
+   * `transactionMeta` on the import. When the import has `transactionMeta`,
+   * Qualtrics skips a contact whose `transactionData` is missing or empty, or
+   * has a key not in `fields`.
+   */
   transactionData?: Record<string, EmbeddedDataValue>
 }
 
-/** Required on an import whose contacts carry `transactionData`. */
+/**
+ * Required on an import whose contacts carry `transactionData`.
+ *
+ * With `transactionMeta` supplied, Qualtrics skips a contact when:
+ * - its `transactionData` is missing or empty;
+ * - its `transactionData` has a key not in `fields`;
+ * - its `embeddedData` has a key that is in `fields`.
+ *
+ * Skipped contacts are listed by index in the start response's
+ * `contacts.unprocessed`; the rest are imported. When every contact is
+ * skipped, Qualtrics refuses the import with HTTP 400
+ * `TA_NO_VALID_CONTACTS_PROVIDED`.
+ * @see https://developer-docs.qualtrics.com/docs/public-api/contactImports/create-transaction-contacts-import/
+ */
 export type TransactionMeta = {
   /** Names of the transaction fields; at least one. */
   fields: string[]
@@ -772,8 +794,14 @@ export type FileProgressResponse = {
 export type StartContactsImportResponse = {
   /** Import job id, `'PGRS_…'`. */
   id: string
-  /** The contacts as submitted to the import. */
-  contacts: Array<Contact>
+  /** What Qualtrics did with the contacts in the request. */
+  contacts: {
+    /**
+     * Zero-based indexes, into the request's `contacts`, of the contacts the
+     * import skipped; the rest are imported. Not documented as always present.
+     */
+    unprocessed?: number[]
+  }
   /** Tracking details Qualtrics returns for the import job; passed through unparsed. */
   tracking: object
   /** Job status when the import started, as reported by Qualtrics. */
@@ -797,13 +825,19 @@ export type ContactsImportStatusResponse = {
   invalidEmails?: string[]
   /** Transaction counts so far. */
   transactions: {
-    /** Transactions created. */
+    /** Transactions created and failed. */
     count: {
       created: number
+      failed: number
     }
   }
   /** Job status, as reported by Qualtrics. */
   status: string
+  /**
+   * Errors Qualtrics reports for the import, each as text or an object, passed
+   * through as sent. Not documented as always present.
+   */
+  errors?: Array<string | Record<string, unknown>>
 }
 
 /** Final report of a contacts import, as returned by `importContacts`. */
@@ -830,9 +864,10 @@ export type ContactsImportBatchesResponse = {
   }
   /** Transaction counts summed across every batch. */
   transactions: {
-    /** Transactions created. */
+    /** Transactions created and failed. */
     count: {
       created: number
+      failed: number
     }
   }
   /** Malformed addresses skipped by every batch, in batch order; empty when there were none. */
@@ -948,7 +983,8 @@ export type Connection = {
    * Imports contacts into a mailing list end to end: starts the import,
    * polls its status (once a second for up to five minutes unless `poll`
    * says otherwise) and returns the final status, which carries the
-   * added/updated/failed counts and invalid emails. Fails with `JOB_FAILED` if
+   * added/updated/failed contact counts, the transactions created and failed,
+   * the invalid emails and any `errors` Qualtrics reports. Fails with `JOB_FAILED` if
    * Qualtrics reports the import failed and `POLL_EXHAUSTED` if it does not
    * finish in time.
    * @see https://api.qualtrics.com/1ac99fba8ca5b-contact-imports
@@ -961,8 +997,8 @@ export type Connection = {
    * each batch is started and polled like {@link Connection.importContacts}
    * before the next starts. Resolves to each batch's final status in
    * `imports`, with the contact and transaction counts summed and every
-   * batch's invalid emails. An empty `contacts` resolves to zero counts
-   * without a request.
+   * batch's invalid emails. Each batch's `errors` stay on its entry in
+   * `imports`. An empty `contacts` resolves to zero counts without a request.
    *
    * The first failed batch ends the run: its failure is returned with its
    * code, status and details unchanged and `batch n of m` in `error`, and
@@ -988,7 +1024,8 @@ export type Connection = {
 
   /**
    * Step 2 of a contacts import: reports `percentComplete`, `status`, the
-   * added/updated/failed counts and invalid emails.
+   * added/updated/failed contact counts, the transactions created and failed,
+   * the invalid emails and any `errors` Qualtrics reports.
    * @see https://api.qualtrics.com/c5d22705b1d45-get-transaction-contacts-import-status
    */
   getContactsImportStatus: Action<

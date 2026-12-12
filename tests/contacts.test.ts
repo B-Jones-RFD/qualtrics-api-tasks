@@ -6,7 +6,7 @@ import {
 
 const counts = {
   contacts: { count: { added: 2, updated: 0, failed: 0 } },
-  transactions: { count: { created: 0 } },
+  transactions: { count: { created: 0, failed: 0 } },
 }
 
 type Step = 'mailingList' | 'start' | 'distribution' | 'reminder'
@@ -29,6 +29,7 @@ function stubImport(
     polls?: number
     status?: string
     invalidEmails?: unknown[]
+    errors?: unknown[]
     failAt?: Step
   } = {}
 ) {
@@ -52,8 +53,8 @@ function stubImport(
               {
                 result: {
                   id: 'PGRS_1',
-                  contacts: [],
-                  tracking: {},
+                  contacts: { unprocessed: [] },
+                  tracking: { url: 'https://ca1.qualtrics.com/status' },
                   status: 'queued',
                 },
               },
@@ -70,6 +71,7 @@ function stubImport(
             ...(options.invalidEmails
               ? { invalidEmails: options.invalidEmails }
               : {}),
+            ...(options.errors ? { errors: options.errors } : {}),
           },
         })
       }
@@ -165,6 +167,21 @@ describe('importContacts', () => {
     })
     const res = await connection.importContacts(options)
     expect(res.success && res.data.invalidEmails).toStrictEqual([])
+  })
+
+  it("returns the failed transaction count and Qualtrics' errors", async () => {
+    stubImport({ errors: ['bad row', { code: 'X' }] })
+    const connection = createQualtricsConnection({
+      datacenterId: 'ca1',
+      apiToken: 'a',
+    })
+    const res = await connection.importContacts(options)
+    expect(res.success).toBe(true)
+    if (!res.success) return
+    expect(res.data.transactions).toStrictEqual({
+      count: { created: 0, failed: 0 },
+    })
+    expect(res.data.errors).toStrictEqual(['bad row', { code: 'X' }])
   })
 
   it('returns invalid emails Qualtrics lists as { email } objects as strings', async () => {
@@ -310,8 +327,8 @@ function stubBatches(options: { failStart?: number; failJob?: number } = {}) {
           {
             result: {
               id: `PGRS_${n}`,
-              contacts: [],
-              tracking: {},
+              contacts: { unprocessed: [] },
+              tracking: { url: 'https://ca1.qualtrics.com/status' },
               status: 'queued',
             },
           },
@@ -327,7 +344,7 @@ function stubBatches(options: { failStart?: number; failJob?: number } = {}) {
             percentComplete: 100,
             status: options.failJob === n ? 'failed' : 'complete',
             contacts: { count: { added: sizes[n - 1], updated: n, failed: 0 } },
-            transactions: { count: { created: 1 } },
+            transactions: { count: { created: 1, failed: n - 1 } },
             invalidEmails: [`bad${n}@`],
           },
         })
@@ -373,7 +390,9 @@ describe('importContactsInBatches', () => {
     expect(res.data.contacts).toStrictEqual({
       count: { added: 12_000, updated: 6, failed: 0 },
     })
-    expect(res.data.transactions).toStrictEqual({ count: { created: 3 } })
+    expect(res.data.transactions).toStrictEqual({
+      count: { created: 3, failed: 3 },
+    })
     expect(res.data.invalidEmails).toStrictEqual(['bad1@', 'bad2@', 'bad3@'])
   })
 
@@ -450,7 +469,7 @@ describe('importContactsInBatches', () => {
       data: {
         imports: [],
         contacts: { count: { added: 0, updated: 0, failed: 0 } },
-        transactions: { count: { created: 0 } },
+        transactions: { count: { created: 0, failed: 0 } },
         invalidEmails: [],
       },
     })

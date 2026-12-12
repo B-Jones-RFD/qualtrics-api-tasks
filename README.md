@@ -304,9 +304,9 @@ To run the steps yourself, use `startResponseExport`, `getResponseExportProgress
 
 ### Contact imports
 
-`importContacts` runs one Qualtrics [transaction-contacts import](https://api.qualtrics.com/bab13356ac724-create-transaction-contacts-import) — start, then poll until it completes — and resolves to its final status: added, updated and failed counts, transactions created, and the invalid emails that were skipped. One import takes at most 10 000 contacts and 5 MB.
+`importContacts` runs one Qualtrics [transaction-contacts import](https://api.qualtrics.com/bab13356ac724-create-transaction-contacts-import) — start, then poll until it completes — and resolves to its final status: added, updated and failed counts, transactions created and failed, the invalid emails that were skipped, and any `errors` Qualtrics reports. One import takes at most 10 000 contacts and 5 MB.
 
-`importContactsInBatches` takes any number of contacts and runs one import per batch of `batchSize` (default 10 000), in order, each finishing before the next starts. It resolves to each batch's status in `imports`, with the counts summed and every batch's invalid emails. Lower `batchSize` when 10 000 of your contacts would pass 5 MB. A `batchSize` that is not an integer from 1 to 10 000 is refused with `INVALID_REQUEST` before any request.
+`importContactsInBatches` takes any number of contacts and runs one import per batch of `batchSize` (default 10 000), in order, each finishing before the next starts. It resolves to each batch's status in `imports`, with the counts summed and every batch's invalid emails. Each batch's `errors` stay on its entry in `imports`. Lower `batchSize` when 10 000 of your contacts would pass 5 MB. A `batchSize` that is not an integer from 1 to 10 000 is refused with `INVALID_REQUEST` before any request.
 
 ```ts
 const res = await connection.importContactsInBatches({

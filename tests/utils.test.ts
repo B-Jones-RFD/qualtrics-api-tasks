@@ -189,11 +189,12 @@ describe('safeParseCreateMailingListResponse', () => {
 describe('safeParseStartContactsImportResponse', () => {
   const fixture = {
     result: {
-      id: 'someId',
-      contacts: [{ name: 'some name' }],
-      tracking: {},
-      status: 'Progress',
+      id: 'PGRS_2uhRr2nyY8O8NZZ',
+      contacts: { unprocessed: [] },
+      tracking: { url: 'https://ca1.qualtrics.com/API/v3/status' },
+      status: 'inProgress',
     },
+    meta: { httpStatus: '202 - Accepted', requestId: 'r1' },
   }
 
   it('should pass with correct data', () => {
@@ -203,12 +204,29 @@ describe('safeParseStartContactsImportResponse', () => {
     expect(parsed).toStrictEqual(expected)
   })
 
+  it('passes the indexes of skipped contacts through', () => {
+    const res = {
+      ...fixture,
+      result: { ...fixture.result, contacts: { unprocessed: [0, 2] } },
+    }
+    expect(safeParseStartContactsImportResponse(res)).toStrictEqual(
+      success(res.result)
+    )
+  })
+
+  it('passes when contacts carries no unprocessed list', () => {
+    const res = { result: { ...fixture.result, contacts: {} } }
+    expect(safeParseStartContactsImportResponse(res)).toStrictEqual(
+      success(res.result)
+    )
+  })
+
   it('should fail with missing props', () => {
     const res = {
       result: {
-        contacts: [{ name: 'some name' }],
-        tracking: {},
-        status: 'Progress',
+        contacts: { unprocessed: [] },
+        tracking: { url: 'https://ca1.qualtrics.com/API/v3/status' },
+        status: 'inProgress',
       },
     }
     const expected = failure(
@@ -227,11 +245,16 @@ describe('safeParseStartContactsImportResponse', () => {
     )
   })
 
-  it('fails with PARSE when contacts is not an array', () => {
-    const res = { result: { ...fixture.result, contacts: {} } }
+  it.each([
+    ['missing', undefined, 'undefined'],
+    ['null', null, 'null'],
+    ['an array', [], 'array'],
+    ['a string', 'x', 'string'],
+  ])('fails with PARSE when contacts is %s', (_label, contacts, got) => {
+    const res = { result: { ...fixture.result, contacts } }
     expect(safeParseStartContactsImportResponse(res)).toStrictEqual(
       failure(
-        'Start Contacts Import Response: contacts must be a array (got object)'
+        `Start Contacts Import Response: contacts must be a object (got ${got})`
       )
     )
   })
@@ -251,6 +274,7 @@ describe('safeParseContactImportStatus', () => {
       transactions: {
         count: {
           created: 100,
+          failed: 0,
         },
       },
       status: 'inProgress',
@@ -262,6 +286,23 @@ describe('safeParseContactImportStatus', () => {
     const expected = success(fixture.result)
     const parsed = safeParseContactsImportStatus(res)
     expect(parsed).toStrictEqual(expected)
+  })
+
+  it("passes Qualtrics' documented example through, errors included", () => {
+    const res = {
+      result: {
+        percentComplete: 100,
+        contacts: { count: { added: 0, updated: 0, failed: 0 } },
+        invalidEmails: ['string'],
+        transactions: { count: { created: 0, failed: 0 } },
+        status: 'string',
+        errors: ['string', {}],
+      },
+      meta: { httpStatus: 'string', requestId: 'string', notice: 'string' },
+    }
+    expect(safeParseContactsImportStatus(res)).toStrictEqual(
+      success(res.result)
+    )
   })
 
   it('should fail when error response', () => {
@@ -333,6 +374,30 @@ describe('safeParseContactImportStatus', () => {
     const parsed = safeParseContactsImportStatus(fixture)
     expect(parsed.success && 'invalidEmails' in parsed.data).toBe(false)
   })
+
+  it.each([
+    [{}, 'transactions.count must be a object (got undefined)'],
+    [
+      { count: { failed: 0 } },
+      'transactions.count.created must be a number (got undefined)',
+    ],
+    [
+      { count: { created: 0 } },
+      'transactions.count.failed must be a number (got undefined)',
+    ],
+    [
+      { count: { created: 0, failed: '0' } },
+      'transactions.count.failed must be a number (got string)',
+    ],
+  ])(
+    'fails with PARSE naming a missing or wrong transaction count (%j)',
+    (transactions, message) => {
+      const res = { result: { ...fixture.result, transactions } }
+      expect(safeParseContactsImportStatus(res)).toStrictEqual(
+        failure(`Contacts Import Status Response: ${message}`)
+      )
+    }
+  )
 
   it('fails with PARSE when invalidEmails is not an array', () => {
     const res = { result: { ...fixture.result, invalidEmails: 'a@' } }
@@ -522,7 +587,7 @@ describe('safeParseGetDistribution', () => {
   it('fails with PARSE naming a field of the wrong type', () => {
     const res = { result: { id: 'testID', stats: [] } }
     expect(safeParseGetDistribution(res)).toStrictEqual(
-      failure('Get Distribution response: stats must be a object (got object)')
+      failure('Get Distribution response: stats must be a object (got array)')
     )
   })
 })
